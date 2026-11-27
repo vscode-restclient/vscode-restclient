@@ -120,7 +120,9 @@ groups are:
   plus: the compiled runner contains no `controllers/`.
 - **Resources exist and ship.** Every file the code asks for by path (webview
   css/js, icons) exists and is in the package; every command a document link
-  invokes exists.
+  invokes exists; the `{{$faker ` completion list
+  (`src/utils/static/fakerPaths.json`) matches the installed Faker
+  (`node scripts/generate-faker-paths.mjs --check`).
 - **The extension and the webview agree.** The two sides talk over
   `postMessage`, and `webview/main.js` is plain JavaScript nothing
   type-checks. The audit holds a `CONTRACT` of every message and its keys and
@@ -167,6 +169,7 @@ groups are:
 | add a user-facing string | `vscode.l10n.t()` in code with both `l10n/bundle*.json`; `%key%` in the manifest with both `package.nls*.json` |
 | touch `src/core/`, `src/cli/` or `httpClient.ts` | no `vscode` import; run `node scripts/track-vscode.mjs <file>` |
 | invoke `vsce` or `ovsx` in a workflow | pin the version |
+| bump `@faker-js/faker` | `npm run generate:faker` and commit `src/utils/static/fakerPaths.json`, the `{{$faker ` completion list |
 | change a setting's default for the runner | `src/cli/minimalSettings.ts`, which deliberately reads nothing from disk |
 
 ## Tests

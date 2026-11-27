@@ -13,6 +13,7 @@ import { SwaggerController } from './controllers/swaggerController';
 import { CustomVariableDiagnosticsProvider } from "./providers/customVariableDiagnosticsProvider";
 import { RequestBodyDocumentLinkProvider } from './providers/documentLinkProvider';
 import { EnvironmentOrFileVariableHoverProvider } from './providers/environmentOrFileVariableHoverProvider';
+import { FakerCompletionItemProvider } from './providers/fakerCompletionItemProvider';
 import { FileVariableDefinitionProvider } from './providers/fileVariableDefinitionProvider';
 import { FileVariableReferenceProvider } from './providers/fileVariableReferenceProvider';
 import { FileVariableReferencesCodeLensProvider } from './providers/fileVariableReferencesCodeLensProvider';
@@ -115,6 +116,7 @@ export async function activate(context: ExtensionContext) {
     // space and `=` are triggers too, so `# @set ` and `= ` open the next step,
     // and `[` proposes the indexes of an array.
     context.subscriptions.push(languages.registerCompletionItemProvider(documentSelector, new HttpDirectiveCompletionItemProvider(), '@', '.', ' ', '=', '['));
+    context.subscriptions.push(languages.registerCompletionItemProvider(documentSelector, new FakerCompletionItemProvider(), ' ', '.'));
     context.subscriptions.push(languages.registerHoverProvider(documentSelector, new EnvironmentOrFileVariableHoverProvider()));
     context.subscriptions.push(languages.registerHoverProvider(documentSelector, new RequestVariableHoverProvider()));
     context.subscriptions.push(

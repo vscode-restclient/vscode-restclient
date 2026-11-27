@@ -57,6 +57,8 @@ X-Api-Key: {{$secret API_KEY}}
 
 `{{$secret NAME}}` reads the editor's encrypted secret storage — the file never contains the value, so it can be committed whole. `{{$uuid}}`, `{{$isoTimestamp}}` and `{{$random.integer(1,10)}}` work as in IntelliJ.
 
+`{{$faker internet.email}}` calls any [Faker](https://fakerjs.dev) method, with its arguments after the path (`{{$faker string.alphanumeric 12}}`). Typing `{{$faker ` completes the methods a `.http` line can actually call, each with Faker's description and examples; deprecated ones and those needing an object or returning one are left out.
+
 ![The token from one response used in the next request](https://raw.githubusercontent.com/vscode-restclient/vscode-restclient/master/media/shots/02-chain.png)
 
 ### Run every request in a file, in order (+62), with assertions written in the file (+59)
