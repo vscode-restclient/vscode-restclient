@@ -35,6 +35,13 @@ Environments live next to the file, in `http-client.env.json` (shared) and `http
 
 With `"rest-client.showEnvironmentInCodeLensTitle": true`, the link above each request names the environment it will go to (*Send Request on prod*), in `.http` files and in Markdown alike.
 
+A comment right above a file variable describes it: hovering `{{token}}`, or picking it in the completion list, shows the text next to the value. A blank line, another variable, a `###` separator or a directive (`# @name`…) ends it, and the value itself is read as before.
+
+```http
+# Token from the admin console, valid 24 hours
+@token = abc123
+```
+
 ```http
 import ./lib/auth.http
 

@@ -35,6 +35,13 @@ Los entornos viven junto al fichero, en `http-client.env.json` (compartido) y `h
 
 Con `"rest-client.showEnvironmentInCodeLensTitle": true`, el enlace sobre cada petición dice a qué entorno va a ir (*Enviar la petición en prod*), tanto en los ficheros `.http` como en Markdown.
 
+Un comentario justo encima de una variable de fichero la describe: al pasar el ratón sobre `{{token}}`, o al elegirla en la lista de autocompletado, el texto aparece junto al valor. Una línea vacía, otra variable, un separador `###` o una directiva (`# @name`…) lo terminan, y el valor se lee como antes.
+
+```http
+# Token de la consola de administración, válido 24 horas
+@token = abc123
+```
+
 ```http
 import ./lib/auth.http
 
