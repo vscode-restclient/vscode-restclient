@@ -111,7 +111,9 @@ export async function activate(context: ExtensionContext) {
 
     context.subscriptions.push(languages.registerCompletionItemProvider(documentSelector, new HttpCompletionItemProvider()));
     context.subscriptions.push(languages.registerCompletionItemProvider(documentSelector, new RequestVariableCompletionItemProvider(), '.'));
-    context.subscriptions.push(languages.registerCompletionItemProvider(documentSelector, new HttpDirectiveCompletionItemProvider(), '#', '@', '.'));
+    // `# @` lines are comments, where VS Code does not suggest while typing: the
+    // space and `=` are triggers too, so `# @set ` and `= ` open the next step.
+    context.subscriptions.push(languages.registerCompletionItemProvider(documentSelector, new HttpDirectiveCompletionItemProvider(), '@', '.', ' ', '='));
     context.subscriptions.push(languages.registerHoverProvider(documentSelector, new EnvironmentOrFileVariableHoverProvider()));
     context.subscriptions.push(languages.registerHoverProvider(documentSelector, new RequestVariableHoverProvider()));
     context.subscriptions.push(
