@@ -86,8 +86,8 @@ export class HttpDirectiveCompletionItemProvider implements CompletionItemProvid
             // Choosing a level opens the next one right away.
             item.command = { title: '', command: 'editor.action.triggerSuggest' };
         } else {
-            item.detail = candidate.kind === 'header'
-                ? l10n.t('Header of the last response of this request')
+            item.detail = candidate.kind === 'header' ? l10n.t('Header of the last response of this request')
+                : candidate.kind === 'common-header' ? l10n.t('Common response header')
                 : l10n.t('Path in the last response of this request');
         }
         if (candidate.value !== undefined) {

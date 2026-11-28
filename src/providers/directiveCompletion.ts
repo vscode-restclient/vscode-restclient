@@ -97,7 +97,8 @@ export interface SourceCandidate {
     text: string;
     /** The part after the last `.`, for the label. */
     label: string;
-    kind: 'level' | 'header' | 'path';
+    /** `common-header`: proposed with no cached response, not read from one. */
+    kind: 'level' | 'header' | 'common-header' | 'path';
     /** For a header: its value in the cached response. */
     value?: string;
 }
@@ -105,6 +106,12 @@ export interface SourceCandidate {
 /** What parseCapture accepts after `body.$`, one step at a time: `.name` or `[n]`. */
 const PATH_KEY_RE = /^[^.[\]\s*]+$/;
 const STEP_RE = /\.([^.[\]\s*]+)|\[(\d+)\]/g;
+/**
+ * The headers worth keeping that most responses carry, proposed when the
+ * request has no cached response yet. Lowercase, as the cache stores them;
+ * the reader of `# @set` ignores the case anyway.
+ */
+export const COMMON_HEADERS: readonly string[] = ['location', 'content-type', 'etag', 'set-cookie', 'x-request-id'];
 /** How many elements of an array are proposed as `[n]`. */
 const ARRAY_INDEXES = 5;
 
@@ -116,7 +123,8 @@ const candidate = (text: string, kind: SourceCandidate['kind'], value?: string):
 /**
  * The sources that continue what was typed after `=`. With the response of
  * the request (when it has been sent under a `# @name`), the header names and
- * the JSON paths of its body, one level at a time; without it, the structure.
+ * the JSON paths of its body, one level at a time; without it, the structure
+ * and the common headers.
  */
 export function sourceCandidates(prefix: string, response?: ResponseShape): SourceCandidate[] {
     const lower = prefix.toLowerCase();
@@ -125,6 +133,9 @@ export function sourceCandidates(prefix: string, response?: ResponseShape): Sour
     if (!lower.startsWith('response.')) {
         out.push(candidate('response.', 'level'));
     } else if (lower.startsWith('response.headers.')) {
+        if (!response) {
+            out.push(...COMMON_HEADERS.map(name => candidate(`response.headers.${name}`, 'common-header')));
+        }
         for (const [name, value] of Object.entries(response?.headers ?? {})) {
             if (value !== undefined) {
                 out.push(candidate(`response.headers.${name}`, 'header', Array.isArray(value) ? value.join(', ') : String(value)));

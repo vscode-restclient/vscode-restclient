@@ -80,7 +80,7 @@ En el editor, Send Request muestra el veredicto de cada comprobación debajo de 
 
 Un valor de una respuesta se puede guardar para las peticiones siguientes, de este fichero o de cualquier otro, con `# @set token = response.body.$.token` (la sintaxis de rest-client-next). Ocupa el lugar del valor del entorno seleccionado, pertenece a ese entorno y vive solo en memoria; funciona igual en el editor, el ejecutor y el servidor MCP.
 
-En el editor, escribir `# @` completa las directivas que la extensión lee (`@name`, `@set`, `@assert`, `@timeout`, `@no-redirect`…). Tras `# @set`, propone la variable, del entorno y de los `{{nombres}}` que usa el fichero, y luego el origen: una vez enviada la petición con un `# @name`, las cabeceras y las rutas JSON de su última respuesta, nivel a nivel.
+En el editor, escribir `# @` completa las directivas que la extensión lee (`@name`, `@set`, `@assert`, `@timeout`, `@no-redirect`…). Tras `# @set`, propone la variable, del entorno y de los `{{nombres}}` que usa el fichero, y luego el origen: una vez enviada la petición con un `# @name`, las cabeceras y las rutas JSON de su última respuesta, nivel a nivel; antes, las cabeceras habituales (`location`, `etag`…).
 
 ### Streaming (+72)
 

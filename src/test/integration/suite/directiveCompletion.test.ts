@@ -49,6 +49,15 @@ describe('Rest Client · completion of # @ directives', () => {
     }
   });
 
+  it('P-106 · after # @, no proposal writes the # @ again (the old "note" snippet did: # @# @note)', async () => {
+    const doc = await vscode.workspace.openTextDocument({ language: 'http', content: `# @no\nGET ${BASE}/echo/p106b\n` });
+    await vscode.window.showTextDocument(doc, { preview: false });
+    const items = await completionsAt(doc, 0);
+    assert.ok(items.some((i) => label(i) === '@note'), 'the directive @note is not proposed');
+    const twice = items.filter((i) => /^[ \t]*(#|\/\/)/.test(inserted(i)));
+    assert.deepStrictEqual(twice.map(label), [], 'these would write the comment twice');
+  });
+
   it('P-108 · once the named request is sent, # @set proposes the headers and the JSON paths of its response', async function () {
     this.timeout(60000);
     const doc = await vscode.workspace.openTextDocument({

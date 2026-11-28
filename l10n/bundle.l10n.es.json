@@ -66,6 +66,7 @@
     "it refers to itself, directly or through other file variables": "se refiere a sí misma, directamente o a través de otras variables del fichero",
     "Variable that # @set gives a value to": "Variable a la que # @set da un valor",
     "Header of the last response of this request": "Cabecera de la última respuesta de esta petición",
+    "Common response header": "Cabecera de respuesta habitual",
     "Path in the last response of this request": "Ruta en la última respuesta de esta petición",
     "Value: {0}": "Valor: {0}",
     "Names the request, so other requests can use its response": "Da nombre a la petición, para que otras peticiones usen su respuesta",

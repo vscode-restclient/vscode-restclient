@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import { parseCapture } from '../../core/captures';
 import { RequestMetadata } from '../../models/requestMetadata';
-import { DIRECTIVE_NAMES, DIRECTIVE_SNIPPETS, directiveContext, matchingDirectives, setNameCandidates, sourceCandidates } from '../../providers/directiveCompletion';
+import { COMMON_HEADERS, DIRECTIVE_NAMES, DIRECTIVE_SNIPPETS, directiveContext, matchingDirectives, setNameCandidates, sourceCandidates } from '../../providers/directiveCompletion';
 
 const BR = String.fromCharCode(10);
 const j = (...l: string[]) => l.join(BR);
@@ -83,12 +83,22 @@ describe('completion of # @set · the sources', () => {
         }
     });
 
-    it('P-108 · the headers of the cached response, with their value; none without a response', () => {
+    it('P-108 · the headers of the cached response, with their value, and only those', () => {
         const headers = sourceCandidates('response.headers.', response);
         assert.deepStrictEqual(headers.map(c => c.label), ['content-type', 'x-request-id', 'set-cookie']);
+        assert.ok(headers.every(c => c.kind === 'header'));
         assert.strictEqual(headers.find(c => c.label === 'set-cookie')!.value, 'a=1, b=2');
         assert.deepStrictEqual(texts('response.headers.X-', response), ['response.headers.x-request-id']);
-        assert.deepStrictEqual(textsWithout('response.headers.'), []);
+    });
+
+    it('P-108 · without a cached response, the common headers, marked as such and accepted by the reader', () => {
+        const headers = sourceCandidates('response.headers.');
+        assert.deepStrictEqual(headers.map(c => c.label), [...COMMON_HEADERS]);
+        assert.ok(headers.every(c => c.kind === 'common-header' && c.value === undefined));
+        assert.deepStrictEqual(textsWithout('response.headers.Lo'), ['response.headers.location']);
+        for (const { text } of headers) {
+            assert.strictEqual(parseCapture(`name = ${text}`).problem, undefined, `"${text}" is proposed and refused`);
+        }
     });
 });
 
