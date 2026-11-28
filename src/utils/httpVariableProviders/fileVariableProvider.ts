@@ -24,12 +24,6 @@ export class FileVariableProvider implements HttpVariableProvider {
         return this._instance;
     }
 
-    private readonly escapee: Map<string, string> = new Map<string, string>([
-        ['n', '\n'],
-        ['r', '\r'],
-        ['t', '\t']
-    ]);
-
     private readonly innerVariableProviders: HttpVariableProvider[] = [
         SystemVariableProvider.Instance,
         RequestVariableProvider.Instance,

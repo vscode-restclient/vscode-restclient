@@ -41,6 +41,7 @@ Un comentario justo encima de una variable de fichero la describe: al pasar el r
 # Token de la consola de administración, válido 24 horas
 @token = abc123
 ```
+Una variable de fichero puede escribirse entre comillas dobles o simples, que no forman parte de su valor: `@relleno = "  x  "` conserva sus espacios, `@vacia = ""` está vacía, y `\"` dentro de comillas dobles es una comilla. El editor y el ejecutor la leen igual.
 
 ```http
 import ./lib/auth.http
