@@ -16,19 +16,6 @@ permissions:
   contents: write
   pull-requests: write
 
-# Two merges in a row start two runs. Without a queue, the test-counts job of
-# the first could push onto a release branch the second has just rewritten:
-# the push would be rejected, safely but in red. Runs wait for each other
-# instead of being cancelled, so a run that publishes is never cut short.
-# GitHub keeps only one pending run per group: with three merges in a row, the
-# second run is cancelled before it starts, and the third does its work (it
-# sees all of master). release-please also creates the release of a release
-# PR merged earlier, but to be safe, after merging the release PR wait for its
-# run to finish before merging anything else.
-concurrency:
-  group: release-please
-  cancel-in-progress: false
-
 jobs:
   release-please:
     runs-on: ubuntu-latest
@@ -52,6 +39,10 @@ jobs:
   # leaves that branch where it was, without the tests the push added.
   # The count commit starts ci.yml on the release PR like any push from the
   # bot, and those runs wait for a maintainer to approve them (action_required).
+  # Two merges in a row start two runs, and the release-please job of the second
+  # can rebuild the branch after this job of the first checked it out. Its push
+  # is then refused, and that is fine: the newer run counts again. The job ends
+  # green in that case only; any other refusal leaves it red.
   test-counts:
     needs: release-please
     if: ${{ needs.release-please.outputs.pr }}
@@ -76,6 +67,8 @@ jobs:
         working-directory: release
       - name: Commit the exact count to the release PR
         working-directory: release
+        env:
+          BRANCH: ${{ fromJSON(needs.release-please.outputs.pr).headBranchName }}
         run: |
           if git diff --quiet; then
             echo "The docs already state the exact number of tests"
@@ -84,7 +77,20 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -am "docs: the number of tests, counted for this release"
-          git push
+          if git push origin "HEAD:$BRANCH"; then
+            exit 0
+          fi
+          # Refused. If the branch no longer is what was checked out, a newer
+          # run rebuilt it and counts again; otherwise the refusal is real.
+          if ! git fetch origin "$BRANCH"; then
+            echo "The release branch is gone: a newer run took over"
+            exit 0
+          fi
+          if [ "$(git rev-parse FETCH_HEAD)" != "$(git rev-parse HEAD~1)" ]; then
+            echo "The release branch was rebuilt by a newer run, which counts the tests again"
+            exit 0
+          fi
+          exit 1
 
   publish:
     needs: release-please
