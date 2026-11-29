@@ -15,6 +15,11 @@
 //
 //   node scripts/test-counts.mjs           rewrite the tagged numbers
 //   node scripts/test-counts.mjs --check   exit 1 if any of them is not exact
+//   … --tests-from <dir>                   count the tests of another checkout
+//
+// release-please.yml uses --tests-from: it writes on the release PR's branch,
+// which release-please leaves as it was when a push to master does not change
+// the changelog (a `test:` commit), so the tests are counted on master.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,19 +27,34 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 
-/** Documents that must state the number of tests (at least the total). */
-export const FILES = ['README.md', 'docs/HTTPKEEPER.md', 'docs/HTTPKEEPER.es.md'];
+/**
+ * Documents that state the number of tests, and the numbers each one states:
+ * the front pages give the total and its split, the development guide the two
+ * suites. A tag that goes missing is reported; one not listed here is still
+ * rewritten and checked.
+ */
+export const FILES = {
+  'README.md': ['total', 'unit', 'integration'],
+  'docs/HTTPKEEPER.md': ['total', 'unit', 'integration'],
+  'docs/HTTPKEEPER.es.md': ['total', 'unit', 'integration'],
+  'docs/DEVELOPMENT.md': ['unit', 'integration'],
+};
+
+/** The kinds a document must state and does not. */
+export function missingKinds(file, claims) {
+  return FILES[file].filter((kind) => !claims.some((c) => c.kind === kind));
+}
 
 const TAG = /<!-- tests:(total|unit|integration) -->(\d+)<!-- \/tests -->/g;
 
-const countIts = (dir) => fs.readdirSync(path.join(root, dir), { recursive: true })
+const countIts = (base, dir) => fs.readdirSync(path.join(base, dir), { recursive: true })
   .filter((f) => String(f).endsWith('.test.ts'))
-  .reduce((n, f) => n + (read(path.join(dir, String(f))).match(/\bit\(/g)?.length ?? 0), 0);
+  .reduce((n, f) => n + (fs.readFileSync(path.join(base, dir, String(f)), 'utf8').match(/\bit\(/g)?.length ?? 0), 0);
 
-/** The `it(` calls written in the unit and integration suites. */
-export function countTests() {
-  const unit = countIts('src/test/unit');
-  const integration = countIts('src/test/integration');
+/** The `it(` calls written in the unit and integration suites of `base`. */
+export function countTests(base = root) {
+  const unit = countIts(base, 'src/test/unit');
+  const integration = countIts(base, 'src/test/integration');
   return { total: unit + integration, unit, integration };
 }
 
@@ -45,12 +65,18 @@ export function readClaims(file) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const check = process.argv.includes('--check');
-  const actual = countTests();
+  const from = process.argv.indexOf('--tests-from');
+  if (from !== -1 && !process.argv[from + 1]) {
+    console.error('--tests-from needs a directory');
+    process.exit(1);
+  }
+  const actual = countTests(from === -1 ? root : path.resolve(process.argv[from + 1]));
   let bad = 0;
-  for (const file of FILES) {
+  for (const file of Object.keys(FILES)) {
     const claims = readClaims(file);
-    if (!claims.some((c) => c.kind === 'total')) {
-      console.error(`${file}: no <!-- tests:total --> tag`);
+    const missing = missingKinds(file, claims);
+    if (missing.length) {
+      console.error(`${file}: no ${missing.map((k) => `<!-- tests:${k} -->`).join(' or ')} tag`);
       bad++;
       continue;
     }

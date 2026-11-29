@@ -16,6 +16,19 @@ permissions:
   contents: write
   pull-requests: write
 
+# Two merges in a row start two runs. Without a queue, the test-counts job of
+# the first could push onto a release branch the second has just rewritten:
+# the push would be rejected, safely but in red. Runs wait for each other
+# instead of being cancelled, so a run that publishes is never cut short.
+# GitHub keeps only one pending run per group: with three merges in a row, the
+# second run is cancelled before it starts, and the third does its work (it
+# sees all of master). release-please also creates the release of a release
+# PR merged earlier, but to be safe, after merging the release PR wait for its
+# run to finish before merging anything else.
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
 jobs:
   release-please:
     runs-on: ubuntu-latest
@@ -32,25 +45,37 @@ jobs:
 
   # Pull requests do not update the number of tests in the docs (the audit only
   # checks that the docs never promise more than exist). The release PR does:
-  # every time release-please rebuilds it, this job puts the exact count back on
-  # top, so each released version states it next to its changelog.
-  # A push made with GITHUB_TOKEN does not trigger ci.yml on the release PR;
-  # only those doc lines change, and `publish` runs the audit on the tag anyway.
+  # after every push to master, this job puts the exact count on top of it, so
+  # each released version states it next to its changelog.
+  # The tests are counted on master as pushed, not on the release branch:
+  # a push that does not change the changelog (a `test:` or `chore:` commit)
+  # leaves that branch where it was, without the tests the push added.
+  # The count commit starts ci.yml on the release PR like any push from the
+  # bot, and those runs wait for a maintainer to approve them (action_required).
   test-counts:
     needs: release-please
     if: ${{ needs.release-please.outputs.pr }}
     runs-on: ubuntu-latest
     permissions:
-      contents: write   # empujar a la rama de la PR de release
+      contents: write   # push to the release PR's branch
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out master as pushed, where the tests are counted
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: master
+      - name: Check out the release PR's branch, where the count is written
+        uses: actions/checkout@v4
         with:
           ref: ${{ fromJSON(needs.release-please.outputs.pr).headBranchName }}
+          path: release
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node scripts/test-counts.mjs
+      - run: node scripts/test-counts.mjs --tests-from ../master
+        working-directory: release
       - name: Commit the exact count to the release PR
+        working-directory: release
         run: |
           if git diff --quiet; then
             echo "The docs already state the exact number of tests"

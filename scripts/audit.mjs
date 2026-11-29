@@ -3,7 +3,7 @@
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { FILES, countTests, readClaims } from './test-counts.mjs';
+import { FILES, countTests, missingKinds, readClaims } from './test-counts.mjs';
 
 let failures = 0;
 const ok = (n, c, extra = '') => {
@@ -432,13 +432,15 @@ section('promises of the README');
 // and the release PR brings them to the exact count (scripts/test-counts.mjs,
 // run by release-please.yml). What must never happen is promising more.
 const tests = countTests();
-for (const file of FILES) {
+for (const file of Object.keys(FILES)) {
   const claims = readClaims(file);
+  const missing = missingKinds(file, claims);
   const over = claims.filter((c) => c.stated > tests[c.kind]);
   ok(`${file} does not promise more tests than there are`,
-    claims.some((c) => c.kind === 'total') && over.length === 0,
-    over.length ? over.map((c) => `${c.kind} says ${c.stated}, there are ${tests[c.kind]}`).join(', ')
-      : claims.length ? `there are ${tests.total} (${tests.unit} + ${tests.integration})` : 'no <!-- tests:total --> tag');
+    missing.length === 0 && over.length === 0,
+    missing.length ? `no ${missing.map((k) => `<!-- tests:${k} -->`).join(' or ')} tag`
+      : over.length ? over.map((c) => `${c.kind} says ${c.stated}, there are ${tests[c.kind]}`).join(', ')
+        : `there are ${tests.total} (${tests.unit} + ${tests.integration})`);
 }
 ok('the unit tests that run are the ones written', Number(nUnit) === tests.unit, `${nUnit} running`);
 ok('promises 400 packages', read('docs/HTTPKEEPER.md').includes('400') && readme.includes('400'));
