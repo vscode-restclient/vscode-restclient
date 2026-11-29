@@ -46,4 +46,25 @@ describe('Rest Client · outline of a .http file', () => {
     assert.ok(request, JSON.stringify(symbols.map((s) => s.name)));
     assert.strictEqual(request!.name, 'GET localhost:3000/api/items');
   });
+
+  // P-111: a request can carry a free title for the outline (#646): the
+  // `# @title` directive, or the text after the `###` that opens the block, as
+  // in JetBrains. `@title` wins over `###`, and either wins over `@name`.
+  it('P-111 · "# @title" names the request in the outline, over its @name', async function () {
+    this.timeout(30000);
+    const symbols = await symbolsOf('# @title Créer un client (VIP)\n# @name createVip\nPOST /clients\n');
+    assert.deepStrictEqual(symbols.map((s) => s.name), ['Créer un client (VIP)']);
+  });
+
+  it('P-111 · the text after "###" names the request, as in JetBrains; a bare "###" does not', async function () {
+    this.timeout(30000);
+    const symbols = await symbolsOf('### List the clients\n\nGET /clients\n\n###\nGET /orders\n');
+    assert.deepStrictEqual(symbols.map((s) => s.name), ['List the clients', 'GET /orders']);
+  });
+
+  it('P-111 · "# @title" wins over the text after "###"', async function () {
+    this.timeout(30000);
+    const symbols = await symbolsOf('GET /first\n\n### Separator text\n# @title The real title\nGET /second\n');
+    assert.deepStrictEqual(symbols.map((s) => s.name), ['GET /first', 'The real title']);
+  });
 });
