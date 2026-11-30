@@ -16,7 +16,7 @@
     ],
     "icon": "images/icon.png",
     "galleryBanner": {
-        "color": "#0F1A24",
+        "color": "#1B1747",
         "theme": "dark"
     },
     "license": "MIT",
