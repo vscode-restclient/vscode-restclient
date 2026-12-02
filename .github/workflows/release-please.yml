@@ -22,7 +22,6 @@ jobs:
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
-      pr: ${{ steps.release.outputs.pr }}
     steps:
       - uses: googleapis/release-please-action@v4
         id: release
@@ -37,38 +36,68 @@ jobs:
   # The tests are counted on master as pushed, not on the release branch:
   # a push that does not change the changelog (a `test:` or `chore:` commit)
   # leaves that branch where it was, without the tests the push added.
+  # For the same reason the job does not wait for the `pr` output of
+  # release-please: it is empty when the PR was left as it was, which is exactly
+  # the push that adds tests. It runs on every push that does not release, looks
+  # for the open release PR by its label, and ends green if there is none.
+  # The label, not the branch name: an old release branch of the package's
+  # previous name is still on the remote, and it has no PR behind it.
   # The count commit starts ci.yml on the release PR like any push from the
   # bot, and those runs wait for a maintainer to approve them (action_required).
+  # With the ruleset of #88, those are the runs that count for merging the
+  # release PR, so they are approved again after each count commit.
   # Two merges in a row start two runs, and the release-please job of the second
   # can rebuild the branch after this job of the first checked it out. Its push
   # is then refused, and that is fine: the newer run counts again. The job ends
   # green in that case only; any other refusal leaves it red.
   test-counts:
     needs: release-please
-    if: ${{ needs.release-please.outputs.pr }}
+    if: ${{ needs.release-please.outputs.release_created != 'true' }}
     runs-on: ubuntu-latest
     permissions:
-      contents: write   # push to the release PR's branch
+      contents: write        # push to the release PR's branch
+      pull-requests: read    # find the open release PR
     steps:
+      - name: Find the open release PR
+        id: release-pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branches=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --base master \
+            --label "autorelease: pending" --json headRefName --jq '.[].headRefName')
+          count=$(printf '%s' "$branches" | grep -c . || true)
+          if [ "$count" -eq 0 ]; then
+            echo "No open release PR: nothing to count for"
+          elif [ "$count" -gt 1 ]; then
+            echo "::error::More than one open release PR:" $branches
+            exit 1
+          else
+            echo "branch=$branches" >> "$GITHUB_OUTPUT"
+          fi
       - name: Check out master as pushed, where the tests are counted
+        if: ${{ steps.release-pr.outputs.branch }}
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           path: master
       - name: Check out the release PR's branch, where the count is written
+        if: ${{ steps.release-pr.outputs.branch }}
         uses: actions/checkout@v4
         with:
-          ref: ${{ fromJSON(needs.release-please.outputs.pr).headBranchName }}
+          ref: ${{ steps.release-pr.outputs.branch }}
           path: release
       - uses: actions/setup-node@v4
+        if: ${{ steps.release-pr.outputs.branch }}
         with:
           node-version: 22
       - run: node scripts/test-counts.mjs --tests-from ../master
+        if: ${{ steps.release-pr.outputs.branch }}
         working-directory: release
       - name: Commit the exact count to the release PR
+        if: ${{ steps.release-pr.outputs.branch }}
         working-directory: release
         env:
-          BRANCH: ${{ fromJSON(needs.release-please.outputs.pr).headBranchName }}
+          BRANCH: ${{ steps.release-pr.outputs.branch }}
         run: |
           if git diff --quiet; then
             echo "The docs already state the exact number of tests"

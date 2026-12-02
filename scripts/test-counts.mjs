@@ -70,7 +70,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.error('--tests-from needs a directory');
     process.exit(1);
   }
-  const actual = countTests(from === -1 ? root : path.resolve(process.argv[from + 1]));
+  const base = from === -1 ? root : path.resolve(process.argv[from + 1]);
+  for (const dir of ['src/test/unit', 'src/test/integration']) {
+    if (!fs.existsSync(path.join(base, dir))) {
+      console.error(`${base} has no ${dir}: is it a checkout of this repository?`);
+      process.exit(1);
+    }
+  }
+  const actual = countTests(base);
   let bad = 0;
   for (const file of Object.keys(FILES)) {
     const claims = readClaims(file);

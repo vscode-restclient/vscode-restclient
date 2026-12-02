@@ -68,7 +68,7 @@ l10n/, package.nls*.json  English and Spanish strings
 | `test:mcp` | the MCP server, driven over stdio the way an agent does |
 | `test:l10n` | both languages complete, nothing extra |
 | `build` | the production bundles |
-| `audit` | 107 checks, listed below |
+| `audit` | 109 checks, listed below |
 | `test:vsix` | packages the `.vsix`, installs it in a clean VS Code (in Spanish) and exercises it: the only test that sees what reaches the user |
 
 `npm run test:integration` runs the <!-- tests:integration -->69<!-- /tests --> integration tests inside a real VS Code
