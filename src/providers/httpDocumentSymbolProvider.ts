@@ -74,7 +74,8 @@ export class HttpDocumentSymbolProvider implements DocumentSymbolProvider {
      * The text after the `###` that opens the block, if any: JetBrains names
      * the request with it. The block may start after blank lines. A banner's
      * closing hashes go (`#### AUTH ####` gives `AUTH`), not a `#` that ends
-     * a word (`### C#`).
+     * a word (`### C#`). A row of dashes or of any other decoration is not a
+     * name: the request keeps its method and path, which say more.
      */
     private getDelimiterTitle(lines: string[], blockStart: number): string | undefined {
         let index = blockStart - 1;
@@ -83,7 +84,7 @@ export class HttpDocumentSymbolProvider implements DocumentSymbolProvider {
         }
         const matched = index >= 0 ? lines[index].match(/^#{3,}(.*?)(?:\s+#+)?\s*$/) : null;
         const title = matched?.[1].trim();
-        return title || undefined;
+        return title && /[\p{L}\p{N}]/u.test(title) ? title : undefined;
     }
 
     private getTitleMetadata(line: string): string | undefined {
