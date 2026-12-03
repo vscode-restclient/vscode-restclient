@@ -63,15 +63,15 @@ l10n/, package.nls*.json  English and Spanish strings
 | Step | What it proves |
 | --- | --- |
 | `tsc --noEmit` | the extension compiles |
-| `test:unit` | 126 unit tests in plain Node |
+| `test:unit` | <!-- tests:unit -->126<!-- /tests --> unit tests in plain Node |
 | `build:cli` + `test:cli` | the runner compiles on its own and passes its end-to-end test (a real server, a chained `.http`, assertions, exit code) |
 | `test:mcp` | the MCP server, driven over stdio the way an agent does |
 | `test:l10n` | both languages complete, nothing extra |
 | `build` | the production bundles |
-| `audit` | 107 checks, listed below |
+| `audit` | 109 checks, listed below |
 | `test:vsix` | packages the `.vsix`, installs it in a clean VS Code (in Spanish) and exercises it: the only test that sees what reaches the user |
 
-`npm run test:integration` runs the 69 integration tests inside a real VS Code
+`npm run test:integration` runs the <!-- tests:integration -->69<!-- /tests --> integration tests inside a real VS Code
 against `scripts/test-server.cjs`. It is separate because it takes a few
 minutes and needs a display (CI uses `xvfb-run` on Linux). The runner points
 the extension's state (`VSC_REST_CLIENT_HOME`) at a folder of the run, so the
@@ -140,11 +140,16 @@ groups are:
 - **Packaging.** The `.vsix` ships the runner, the notices, both languages and
   the webview resources, and no `src/`, source maps, `docs/`, `scripts/`,
   `npm/` or `action.yml`.
-- **Promises are counted, not believed.** The number of tests in
-  `docs/HTTPKEEPER.md` and `docs/HTTPKEEPER.es.md` is compared with the `it(`
-  calls that exist; "400 packages" and "no telemetry" must still be stated.
-  Every setting of the manifest has its line in the list of `README.md`, and
-  that list names no setting that is gone.
+- **Promises are counted, not believed.** The number of tests in `README.md`,
+  `docs/HTTPKEEPER.md`, `docs/HTTPKEEPER.es.md` and this file must never
+  exceed the `it(` calls that exist (a floor: a PR that adds tests leaves the
+  docs alone, the release PR brings them to the exact count, see below). Each
+  number is wrapped in `<!-- tests:total -->`, `<!-- tests:unit -->` or
+  `<!-- tests:integration -->` and `<!-- /tests -->`, so the sentences around
+  it can be reworded freely; `FILES` in `scripts/test-counts.mjs` lists the
+  documents and the numbers each one states. "400 packages" and "no
+  telemetry" must still be stated. Every setting of the manifest has its line
+  in the list of `README.md`, and that list names no setting that is gone.
 
 ### If you change X, the audit expects Y
 
@@ -153,7 +158,8 @@ groups are:
 | add or bump a production dependency | `node scripts/generate-notices.mjs` and commit `THIRD-PARTY-NOTICES.txt` |
 | add, rename or remove a command | `package.json`, both `package.nls*.json`, `commandIds.test.ts`, and the count in the audit |
 | add, rename or remove a setting | its line in the settings list of `README.md` |
-| add or remove a test | the test counts in `README.md`, `docs/HTTPKEEPER.md` and `docs/HTTPKEEPER.es.md` |
+| add a test | nothing in the docs: after every push to `master`, the `test-counts` job of `release-please.yml` counts the tests there and writes the numbers on the release PR |
+| remove tests | `npm run test-counts` if the docs now promise more than exist |
 | add a `postMessage` between the extension and the webview | a line in `CONTRACT` in `scripts/audit.mjs` |
 | add a file the webview or the manifest loads | its path in the resources list, and make sure `.vscodeignore` lets it ship |
 | add a user-facing string | `vscode.l10n.t()` in code with both `l10n/bundle*.json`; `%key%` in the manifest with both `package.nls*.json` |
