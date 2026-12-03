@@ -22,7 +22,7 @@ Write the title for the person reading the changelog, not for the reviewer:
 
 ## Quality bar
 
-Every PR must keep the battery green: `npm run audit` (≈80 checks: identity,
+Every PR must keep the battery green: `npm run audit` (more than 100 checks: identity,
 licensing, privacy, packaging, e2e of the runner and the MCP server) plus the
 unit and integration suites (`npm test`). CI runs all of it on the three
 platforms; running it locally first saves everyone a round trip. If you add a

@@ -68,7 +68,7 @@ l10n/, package.nls*.json  English and Spanish strings
 | `test:mcp` | the MCP server, driven over stdio the way an agent does |
 | `test:l10n` | both languages complete, nothing extra |
 | `build` | the production bundles |
-| `audit` | 109 checks, listed below |
+| `audit` | 110 checks, listed below |
 | `test:vsix` | packages the `.vsix`, installs it in a clean VS Code (in Spanish) and exercises it: the only test that sees what reaches the user |
 
 `npm run test:integration` runs the <!-- tests:integration -->69<!-- /tests --> integration tests inside a real VS Code
@@ -150,6 +150,8 @@ groups are:
   documents and the numbers each one states. "400 packages" and "no
   telemetry" must still be stated. Every setting of the manifest has its line
   in the list of `README.md`, and that list names no setting that is gone.
+  The texts of `package.nls*.json` name no setting or command that does not
+  exist.
 
 ### If you change X, the audit expects Y
 
@@ -157,7 +159,7 @@ groups are:
 | --- | --- |
 | add or bump a production dependency | `node scripts/generate-notices.mjs` and commit `THIRD-PARTY-NOTICES.txt` |
 | add, rename or remove a command | `package.json`, both `package.nls*.json`, `commandIds.test.ts`, and the count in the audit |
-| add, rename or remove a setting | its line in the settings list of `README.md` |
+| add, rename or remove a setting | its line in the settings list of `README.md`, and the descriptions in `package.nls*.json` that name it |
 | add a test | nothing in the docs: after every push to `master`, the `test-counts` job of `release-please.yml` counts the tests there and writes the numbers on the release PR |
 | remove tests | `npm run test-counts` if the docs now promise more than exist |
 | add a `postMessage` between the extension and the webview | a line in `CONTRACT` in `scripts/audit.mjs` |

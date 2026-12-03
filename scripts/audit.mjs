@@ -454,6 +454,14 @@ const unlisted = settings.filter((key) => !listed.includes(key));
 ok('every setting has its line in the list of the README', unlisted.length === 0, unlisted.join(', '));
 const gone = listed.filter((key) => !settings.includes(key));
 ok('the README lists no setting that does not exist', gone.length === 0, gone.join(', '));
+// The descriptions shown in the Settings editor point at other settings by
+// name. Two of them named one that never existed, so the reader searched for
+// it and found nothing.
+const known = [...settings, ...pkg.contributes.commands.map((c) => c.command)];
+const strangers = ['package.nls.json', 'package.nls.es.json'].flatMap((file) =>
+  Object.entries(JSON.parse(read(file))).flatMap(([key, text]) =>
+    [...String(text).matchAll(/`#?(rest-client\.[\w.-]+)#?`/g)].filter((m) => !known.includes(m[1])).map((m) => `${m[1]} in ${key} of ${file}`)));
+ok('the texts of the manifest name no setting or command that does not exist', strangers.length === 0, strangers.join(', '));
 
 console.log(`\n===== ${failures} failures`);
 process.exit(failures ? 1 : 0);
