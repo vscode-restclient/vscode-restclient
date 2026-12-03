@@ -80,4 +80,12 @@ describe('Rest Client · outline of a .http file', () => {
     const symbols = await symbolsOf('################ AUTH ################\nGET /login\n\n### Learn C#\nGET /csharp\n');
     assert.deepStrictEqual(symbols.map((s) => s.name), ['AUTH', 'Learn C#']);
   });
+
+  // `### ----------` is a common way to draw a line between requests. It named
+  // the request `----------`, where it used to show its method and path.
+  it('P-112 · a delimiter that is only decoration does not name the request; one with a letter or a digit does', async function () {
+    this.timeout(30000);
+    const symbols = await symbolsOf('### ----------\nGET /dashes\n\n### ==========\nGET /equals\n\n### * * * ###\nGET /stars\n\n### --- Órdenes ---\nGET /orders\n\n### 2\nGET /second\n');
+    assert.deepStrictEqual(symbols.map((s) => s.name), ['GET /dashes', 'GET /equals', 'GET /stars', '--- Órdenes ---', '2']);
+  });
 });

@@ -535,7 +535,7 @@ Currently, auto completion will be enabled for following seven categories:
 ### Navigate to Symbols in Request File
 
 A single `http` file may define lots of requests and file level custom variables, it will be difficult to find the request/variable you want. We leverage from the _Goto Symbol Feature_ of _Visual Studio Code_ to support to navigate(goto) to request/variable with shortcut `Ctrl+Shift+O`(`Cmd+Shift+O` for macOS), or simply press `F1`, type `@`.
-A request is listed under its `# @title`, else its `# @name`, else the text after the `###` delimiter that opens it (`### List the invoices`, as in JetBrains), else its method and URL.
+A request is listed under its `# @title`, else its `# @name`, else the text after the `###` delimiter that opens it (`### List the invoices`, as in JetBrains), else its method and URL. Text with no letter and no digit, such as a line drawn with `### ----------`, is not a name.
 ![Goto Symbols](https://raw.githubusercontent.com/Huachao/vscode-restclient/master/images/navigate.png)
 
 ## Environments
