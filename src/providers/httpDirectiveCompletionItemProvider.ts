@@ -15,17 +15,14 @@ import { EnvironmentVariableProvider } from '../utils/httpVariableProviders/envi
 import { RequestVariableCache } from '../utils/requestVariableCache';
 import { Selector } from '../utils/selector';
 import {
-    DIRECTIVE_SNIPPETS,
     DirectiveName,
     directiveContext,
+    directiveInsertText,
     matchingDirectives,
     setNameCandidates,
     SourceCandidate,
     sourceCandidates,
 } from './directiveCompletion';
-
-/** A header value longer than this is cut in the tooltip: a token has no business there in full. */
-const SHOWN_VALUE = 60;
 
 /**
  * Completion of `# @` lines: the directive names, then for `# @set` the
@@ -38,22 +35,25 @@ export class HttpDirectiveCompletionItemProvider implements CompletionItemProvid
         position: Position,
         _token: CancellationToken
     ): Promise<CompletionItem[] | undefined> {
-        const beforeCursor = document.lineAt(position.line).text.substring(0, position.character);
-        const context = directiveContext(beforeCursor);
+        const line = document.lineAt(position.line).text;
+        const context = directiveContext(line.substring(0, position.character), line.substring(position.character));
         if (!context) {
             return undefined;
         }
 
-        // Every proposal replaces exactly what was typed of its part of the line,
-        // whatever VS Code considers a word to be there.
-        const range = new Range(position.translate(0, -context.prefix.length), position);
+        // Every proposal replaces its whole part of the line, what was typed
+        // before the cursor and what follows it (a `]` the editor closed, the
+        // end of a name being edited), whatever VS Code considers a word there.
+        const range = new Range(
+            position.translate(0, -context.prefix.length),
+            position.translate(0, context.suffix.length));
 
         switch (context.kind) {
             case 'directive':
                 return matchingDirectives(context.prefix).map(name => {
                     const item = new CompletionItem(`@${name}`, CompletionItemKind.Keyword);
                     item.detail = describe(name);
-                    item.insertText = new SnippetString(DIRECTIVE_SNIPPETS[name]);
+                    item.insertText = new SnippetString(directiveInsertText(name, context.followed));
                     item.filterText = name;
                     item.range = range;
                     return item;
@@ -69,9 +69,14 @@ export class HttpDirectiveCompletionItemProvider implements CompletionItemProvid
                 });
             }
 
-            case 'set-source':
-                return sourceCandidates(context.prefix, this.cachedResponse(document, position))
-                    .map(candidate => this.sourceItem(candidate, range));
+            case 'set-source': {
+                const { response, own } = this.cachedResponse(document, position);
+                return sourceCandidates(context.prefix, response)
+                    // The values come from the response the tooltip claims: one
+                    // sent from another file, or the same name elsewhere, still
+                    // gives its paths, not its values.
+                    .map(candidate => this.sourceItem(own ? candidate : { ...candidate, value: undefined }, range));
+            }
         }
     }
 
@@ -80,7 +85,7 @@ export class HttpDirectiveCompletionItemProvider implements CompletionItemProvid
             candidate.label,
             candidate.kind === 'level' ? CompletionItemKind.Module : CompletionItemKind.Field);
         item.insertText = candidate.text;
-        item.filterText = candidate.text;
+        item.filterText = candidate.filter ?? candidate.text;
         item.range = range;
         if (candidate.kind === 'level') {
             // Choosing a level opens the next one right away.
@@ -88,20 +93,27 @@ export class HttpDirectiveCompletionItemProvider implements CompletionItemProvid
         } else {
             item.detail = candidate.kind === 'header' ? l10n.t('Header of the last response of this request')
                 : candidate.kind === 'common-header' ? l10n.t('Common response header')
+                : candidate.kind === 'body' ? l10n.t('The whole body of the response')
                 : l10n.t('Path in the last response of this request');
         }
         if (candidate.value !== undefined) {
-            const shown = candidate.value.length > SHOWN_VALUE ? `${candidate.value.slice(0, SHOWN_VALUE)}…` : candidate.value;
-            item.documentation = new MarkdownString().appendText(l10n.t('Value: {0}', shown));
+            item.documentation = new MarkdownString().appendText(l10n.t('Value: {0}', candidate.value));
         }
         return item;
     }
 
-    /** The response of the request the cursor is in, if it has a `# @name` and was sent. */
+    /**
+     * The response of the request the cursor is in, if it has a `# @name` and
+     * was sent; `own` when it was sent from this document.
+     */
     private cachedResponse(document: TextDocument, position: Position) {
         const block = Selector.getDelimitedText(document.getText(), position.line);
         const name = block && Selector.parseReqMetadatas(block.split(/\r?\n/)).get(RequestMetadata.Name);
-        return name ? RequestVariableCache.get(document, name) : undefined;
+        if (!name) {
+            return { response: undefined, own: false };
+        }
+        const own = RequestVariableCache.getOwn(document, name);
+        return { response: own ?? RequestVariableCache.get(document, name), own: own !== undefined };
     }
 }
 

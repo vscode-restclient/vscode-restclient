@@ -72,8 +72,10 @@ describe('Rest Client · completion of # @ directives', () => {
 
     const editor = await vscode.window.showTextDocument(doc, { preview: false });
     await editor.edit((e) => e.insert(new vscode.Position(1, 0), '# @set p108 = response.headers.\n'));
+    // `date` is not one of the common headers proposed with no cached response:
+    // only the response of p108login can bring it.
     const headers = (await completionsAt(doc, 1)).map(inserted);
-    assert.ok(headers.includes('response.headers.content-type'), 'headers proposed: ' + headers.slice(0, 10).join(', '));
+    assert.ok(headers.includes('response.headers.date'), 'headers proposed: ' + headers.slice(0, 10).join(', '));
 
     await editor.edit((e) => e.replace(doc.lineAt(1).range, '# @set p108 = response.body.$.'));
     const paths = (await completionsAt(doc, 1)).map(inserted);

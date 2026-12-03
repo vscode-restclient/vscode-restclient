@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import { parseCapture } from '../../core/captures';
 import { RequestMetadata } from '../../models/requestMetadata';
-import { COMMON_HEADERS, DIRECTIVE_NAMES, DIRECTIVE_SNIPPETS, directiveContext, matchingDirectives, setNameCandidates, sourceCandidates } from '../../providers/directiveCompletion';
+import { COMMON_HEADERS, DIRECTIVE_NAMES, DIRECTIVE_SNIPPETS, directiveContext, directiveInsertText, matchingDirectives, setNameCandidates, shownValue, sourceCandidates } from '../../providers/directiveCompletion';
 
 const BR = String.fromCharCode(10);
 const j = (...l: string[]) => l.join(BR);
@@ -18,6 +18,11 @@ const response = {
 };
 
 const texts = (prefix: string, r: { headers: Record<string, unknown>; body: string } = response) => sourceCandidates(prefix, r).map(c => c.text);
+/** The line once a proposal is accepted: what it replaces is the typed part, before and after the cursor. */
+const accept = (before: string, after: string, text: string) => {
+    const c = directiveContext(before, after)!;
+    return before.slice(0, before.length - c.prefix.length) + text + after.slice(c.suffix.length);
+};
 /** With no cached response: `texts(p, undefined)` would take the default. */
 const textsWithout = (prefix: string) => sourceCandidates(prefix).map(c => c.text);
 
@@ -46,16 +51,30 @@ describe('completion of # @ directives', () => {
 // step for a line the reader would not take.
 describe('completion of # @set · where the cursor is', () => {
     it('P-107 · the directive name, the variable, then the source; with # and with //', () => {
-        assert.deepStrictEqual(directiveContext('# @'), { kind: 'directive', prefix: '' });
-        assert.deepStrictEqual(directiveContext('  // @no-re'), { kind: 'directive', prefix: 'no-re' });
-        assert.deepStrictEqual(directiveContext('# @set '), { kind: 'set-name', prefix: '' });
-        assert.deepStrictEqual(directiveContext('# @set to'), { kind: 'set-name', prefix: 'to' });
-        assert.deepStrictEqual(directiveContext('# @set token = '), { kind: 'set-source', prefix: '' });
-        assert.deepStrictEqual(directiveContext('# @set token=response.bo'), { kind: 'set-source', prefix: 'response.bo' });
+        assert.deepStrictEqual(directiveContext('# @'), { kind: 'directive', prefix: '', suffix: '', followed: false });
+        assert.deepStrictEqual(directiveContext('  // @no-re'), { kind: 'directive', prefix: 'no-re', suffix: '', followed: false });
+        assert.deepStrictEqual(directiveContext('# @set '), { kind: 'set-name', prefix: '', suffix: '' });
+        assert.deepStrictEqual(directiveContext('# @set to'), { kind: 'set-name', prefix: 'to', suffix: '' });
+        assert.deepStrictEqual(directiveContext('# @set token = '), { kind: 'set-source', prefix: '', suffix: '' });
+        assert.deepStrictEqual(directiveContext('# @set token=response.bo'), { kind: 'set-source', prefix: 'response.bo', suffix: '' });
+    });
+
+    it('P-107 · accepting a proposal replaces the whole part, what follows the cursor included', () => {
+        // `[` closes itself in .http files, comments included: the `]` goes with the rest.
+        assert.strictEqual(accept('# @set id = response.body.$.items[', ']', 'response.body.$.items[0]'), '# @set id = response.body.$.items[0]');
+        assert.strictEqual(parseCapture(accept('# @set id = response.body.$.items[', ']', 'response.body.$.items[0]').replace('# @set ', '')).problem, undefined);
+        // Editing a directive's name keeps what follows it, without writing a snippet in front.
+        const editing = directiveContext('# @', 'name login');
+        assert.ok(editing?.kind === 'directive' && editing.followed);
+        assert.strictEqual(accept('# @', 'name login', directiveInsertText(RequestMetadata.Note, true)), '# @note login');
+        const typing = directiveContext('# @n', 'ame');
+        assert.ok(typing?.kind === 'directive' && !typing.followed);
+        assert.strictEqual(accept('# @n', 'ame', directiveInsertText(RequestMetadata.Name, false)), '# @name ${1:requestName}');
+        assert.strictEqual(accept('# @set to', 'ken = response.headers.etag', 'token'), '# @set token = response.headers.etag');
     });
 
     it('P-107 · a name with a dash is a name, as for the reader; # @SET and plain comments are not directives', () => {
-        assert.deepStrictEqual(directiveContext('# @set my-token = '), { kind: 'set-source', prefix: '' });
+        assert.deepStrictEqual(directiveContext('# @set my-token = '), { kind: 'set-source', prefix: '', suffix: '' });
         assert.strictEqual(directiveContext('# @SET token = '), undefined);
         assert.strictEqual(directiveContext('# a comment'), undefined);
         assert.strictEqual(directiveContext('GET http://x/@'), undefined);
@@ -74,6 +93,20 @@ describe('completion of # @set · the sources', () => {
         assert.deepStrictEqual(texts('Response.Bo'), ['response.body', 'response.body.$.']);
     });
 
+    it('P-108 · response.body is a complete source, not a level that opens itself again', () => {
+        const body = sourceCandidates('response.body', response).find(c => c.text === 'response.body')!;
+        assert.strictEqual(body.kind, 'body');
+        assert.deepStrictEqual(sourceCandidates('response.', response).filter(c => c.kind === 'level').map(c => c.text), ['response.body.$.', 'response.headers.']);
+    });
+
+    it('P-108 · response. may be left out, as for the reader: body.$. and headers. propose as they were started', () => {
+        assert.deepStrictEqual(texts('body.$.user.'), ['body.$.user.id', 'body.$.user.roles']);
+        assert.deepStrictEqual(texts('headers.x'), ['headers.x-request-id']);
+        for (const text of [...texts('body.$.'), ...texts('headers.')]) {
+            assert.strictEqual(parseCapture(`name = ${text}`).problem, undefined, `"${text}" is proposed and refused`);
+        }
+    });
+
     it('P-108 · every complete source proposed is accepted by the reader of # @set', () => {
         const prefixes = ['response.', 'response.headers.', 'response.body.$', 'response.body.$.user.', 'response.body.$.user.roles[', 'response.body.$.items[0].'];
         const sources = prefixes.flatMap(p => texts(p)).filter(t => !t.endsWith('.'));
@@ -87,8 +120,16 @@ describe('completion of # @set · the sources', () => {
         const headers = sourceCandidates('response.headers.', response);
         assert.deepStrictEqual(headers.map(c => c.label), ['content-type', 'x-request-id', 'set-cookie']);
         assert.ok(headers.every(c => c.kind === 'header'));
-        assert.strictEqual(headers.find(c => c.label === 'set-cookie')!.value, 'a=1, b=2');
+        assert.strictEqual(headers.find(c => c.label === 'x-request-id')!.value, 'r-1');
         assert.deepStrictEqual(texts('response.headers.X-', response), ['response.headers.x-request-id']);
+    });
+
+    it('P-108 · the tooltip shows a beginning of a value, and nothing of a credential', () => {
+        assert.strictEqual(shownValue('etag', 'W/"0123456789abcdef0123456789"'), 'W/"0123456789abcdef0…');
+        for (const name of ['set-cookie', 'Authorization', 'x-api-key', 'x-auth-token', 'x-session-id']) {
+            assert.strictEqual(shownValue(name, 'secret'), undefined, `the value of ${name} is shown`);
+        }
+        assert.strictEqual(sourceCandidates('response.headers.set', response)[0].value, undefined);
     });
 
     it('P-108 · without a cached response, the common headers, marked as such and accepted by the reader', () => {
@@ -110,6 +151,17 @@ describe('completion of # @set · JSON paths', () => {
         assert.deepStrictEqual(texts('response.body.$.user.roles['), ['response.body.$.user.roles[0]', 'response.body.$.user.roles[1]']);
         assert.deepStrictEqual(texts('response.body.$.items[1].'), ['response.body.$.items[1].id']);
         assert.deepStrictEqual(sourceCandidates('response.body.$.user.r', response).map(c => c.label), ['roles']);
+    });
+
+    it('P-109 · after the dot of an array, the indexes take its place', () => {
+        const indexes = sourceCandidates('response.body.$.items.', response);
+        assert.deepStrictEqual(indexes.map(c => c.text), ['response.body.$.items[0]', 'response.body.$.items[1]']);
+        assert.deepStrictEqual(indexes.map(c => c.filter), ['response.body.$.items.[0]', 'response.body.$.items.[1]']);
+    });
+
+    it('P-109 · an object with thousands of keys proposes a hundred', () => {
+        const big = Object.fromEntries(Array.from({ length: 5000 }, (_, i) => [`k${i}`, i]));
+        assert.strictEqual(texts('response.body.$.', { headers: {}, body: JSON.stringify(big) }).length, 100);
     });
 
     it('P-109 · keys the reader cannot follow are left out; a root array gives [n]; text, a dead end or no response give nothing', () => {

@@ -29,14 +29,31 @@ export const DIRECTIVE_SNIPPETS: Readonly<Record<DirectiveName, string>> = {
 
 export const DIRECTIVE_NAMES = Object.keys(DIRECTIVE_SNIPPETS) as DirectiveName[];
 
-/** Where the cursor is, in a `# @` line, and what has been typed of it. */
+/**
+ * What accepting a directive writes. When the line already goes on after the
+ * name (`# @|name login`), only the name: the snippet would write its
+ * placeholders in front of what is there.
+ */
+export function directiveInsertText(name: DirectiveName, followed: boolean): string {
+    return followed ? name : DIRECTIVE_SNIPPETS[name];
+}
+
+/**
+ * Where the cursor is, in a `# @` line, and what has been typed of it.
+ * `prefix` is the part being completed before the cursor, `suffix` its rest
+ * after the cursor: a proposal replaces both, so that a `]` closed by the
+ * editor, or the end of a name being edited, does not stay behind.
+ */
 export type DirectiveContext =
-    /** `# @na|`: the directive's name; `prefix` is what follows `@`. */
-    | { kind: 'directive'; prefix: string }
+    /**
+     * `# @na|`: the directive's name; `prefix` is what follows `@`.
+     * `followed`: the line goes on after the name.
+     */
+    | { kind: 'directive'; prefix: string; suffix: string; followed: boolean }
     /** `# @set to|`: the variable `# @set` writes. */
-    | { kind: 'set-name'; prefix: string }
+    | { kind: 'set-name'; prefix: string; suffix: string }
     /** `# @set token = response.bo|`: where the value comes from. */
-    | { kind: 'set-source'; prefix: string };
+    | { kind: 'set-source'; prefix: string; suffix: string };
 
 const COMMENT = String.raw`^[ \t]*(?:#|\/\/)[ \t]*`;
 /** The name rule of parseCapture: letters, digits, `_` and `-`, not starting with a digit. */
@@ -46,19 +63,23 @@ const DIRECTIVE_RE = new RegExp(`${COMMENT}@([\\w-]*)$`);
 const SET_NAME_RE = new RegExp(`${COMMENT}@set[ \\t]+(${NAME})?$`);
 const SET_SOURCE_RE = new RegExp(`${COMMENT}@set[ \\t]+${NAME}[ \\t]*=[ \\t]*(\\S*)$`);
 
-/** What is being typed, from the text of the line before the cursor. */
-export function directiveContext(beforeCursor: string): DirectiveContext | undefined {
+const WORD_AHEAD_RE = /^[\w-]*/;
+const SOURCE_AHEAD_RE = /^\S*/;
+
+/** What is being typed, from the text of the line before and after the cursor. */
+export function directiveContext(beforeCursor: string, afterCursor = ''): DirectiveContext | undefined {
     let m = DIRECTIVE_RE.exec(beforeCursor);
     if (m) {
-        return { kind: 'directive', prefix: m[1] };
+        const suffix = WORD_AHEAD_RE.exec(afterCursor)![0];
+        return { kind: 'directive', prefix: m[1], suffix, followed: afterCursor.slice(suffix.length).trim() !== '' };
     }
     m = SET_NAME_RE.exec(beforeCursor);
     if (m) {
-        return { kind: 'set-name', prefix: m[1] ?? '' };
+        return { kind: 'set-name', prefix: m[1] ?? '', suffix: WORD_AHEAD_RE.exec(afterCursor)![0] };
     }
     m = SET_SOURCE_RE.exec(beforeCursor);
     if (m) {
-        return { kind: 'set-source', prefix: m[1] };
+        return { kind: 'set-source', prefix: m[1], suffix: SOURCE_AHEAD_RE.exec(afterCursor)![0] };
     }
     return undefined;
 }
@@ -97,10 +118,18 @@ export interface SourceCandidate {
     text: string;
     /** The part after the last `.`, for the label. */
     label: string;
-    /** `common-header`: proposed with no cached response, not read from one. */
-    kind: 'level' | 'header' | 'common-header' | 'path';
-    /** For a header: its value in the cached response. */
+    /**
+     * `level` opens the next one; `body` is the whole body, a complete source;
+     * `common-header`: proposed with no cached response, not read from one.
+     */
+    kind: 'level' | 'body' | 'header' | 'common-header' | 'path';
+    /** For a header: its value in the cached response, cut, or none if it may be a secret. */
     value?: string;
+    /**
+     * What the typed text is matched against, when it is not `text`: `[n]`
+     * proposed after `items.` replaces the dot, so it is matched as `items.[n]`.
+     */
+    filter?: string;
 }
 
 /** What parseCapture accepts after `body.$`, one step at a time: `.name` or `[n]`. */
@@ -114,6 +143,20 @@ const STEP_RE = /\.([^.[\]\s*]+)|\[(\d+)\]/g;
 export const COMMON_HEADERS: readonly string[] = ['location', 'content-type', 'etag', 'set-cookie', 'x-request-id'];
 /** How many elements of an array are proposed as `[n]`. */
 const ARRAY_INDEXES = 5;
+/** How many keys of an object are proposed: a map of thousands is not a list to scroll. */
+const OBJECT_KEYS = 100;
+/** How much of a header's value the tooltip shows. */
+const SHOWN_VALUE = 20;
+/** Headers whose value is shown not even in part: they carry credentials. */
+const SECRET_HEADER_RE = /^(?:set-cookie|cookie|authorization|proxy-authorization|www-authenticate)$|token|key|secret|session|auth|password/i;
+
+/** What the tooltip shows of a header's value: a beginning, and nothing of a credential. */
+export function shownValue(name: string, value: string): string | undefined {
+    if (SECRET_HEADER_RE.test(name)) {
+        return undefined;
+    }
+    return value.length > SHOWN_VALUE ? `${value.slice(0, SHOWN_VALUE)}…` : value;
+}
 
 const candidate = (text: string, kind: SourceCandidate['kind'], value?: string): SourceCandidate => {
     const cut = Math.max(text.lastIndexOf('.', text.length - 2), text.lastIndexOf('['));
@@ -127,6 +170,15 @@ const candidate = (text: string, kind: SourceCandidate['kind'], value?: string):
  * and the common headers.
  */
 export function sourceCandidates(prefix: string, response?: ResponseShape): SourceCandidate[] {
+    // `response.` may be left out, as for the reader: `body.$.` and `headers.`
+    // propose the same, written the way they were started.
+    if (/^(?:body|headers)\./i.test(prefix)) {
+        return sourceCandidates(`response.${prefix}`, response).map(c => ({
+            ...c,
+            text: c.text.slice('response.'.length),
+            filter: c.filter?.slice('response.'.length),
+        }));
+    }
     const lower = prefix.toLowerCase();
     const out: SourceCandidate[] = [];
 
@@ -138,18 +190,18 @@ export function sourceCandidates(prefix: string, response?: ResponseShape): Sour
         }
         for (const [name, value] of Object.entries(response?.headers ?? {})) {
             if (value !== undefined) {
-                out.push(candidate(`response.headers.${name}`, 'header', Array.isArray(value) ? value.join(', ') : String(value)));
+                out.push(candidate(`response.headers.${name}`, 'header', shownValue(name, Array.isArray(value) ? value.join(', ') : String(value))));
             }
         }
     } else if (lower.startsWith('response.body.$')) {
         out.push(...pathCandidates(prefix.slice('response.body.$'.length), response));
     } else {
         out.push(
-            candidate('response.body', 'level'),
+            candidate('response.body', 'body'),
             candidate('response.body.$.', 'level'),
             candidate('response.headers.', 'level'));
     }
-    return out.filter(c => startsWithIgnoringCase(c.text, prefix));
+    return out.filter(c => startsWithIgnoringCase(c.filter ?? c.text, prefix));
 }
 
 /** The next steps of a JSON path, after the part of `typed` that is complete. */
@@ -179,9 +231,15 @@ function pathCandidates(typed: string, response?: ResponseShape): SourceCandidat
     }
     const base = `response.body.$${complete}`;
     if (Array.isArray(node)) {
-        return node.slice(0, ARRAY_INDEXES).map((_, i) => candidate(`${base}[${i}]`, 'path'));
+        // After `items.`, the indexes take the place of the dot.
+        const afterDot = typed[cut] === '.';
+        return node.slice(0, ARRAY_INDEXES).map((_, i) => ({
+            ...candidate(`${base}[${i}]`, 'path'),
+            filter: afterDot ? `${base}.[${i}]` : undefined,
+        }));
     }
     return Object.keys(node)
         .filter(key => PATH_KEY_RE.test(key))
+        .slice(0, OBJECT_KEYS)
         .map(key => candidate(`${base}.${key}`, 'path'));
 }
