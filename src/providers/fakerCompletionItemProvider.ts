@@ -2,10 +2,12 @@ import { CancellationToken, CompletionItem, CompletionItemKind, CompletionItemPr
 import { fakerExampleLines, FakerPath, fakerPathBeingTyped } from '../utils/fakerShared';
 
 /**
- * Completes the path of `{{$faker module.method}}` with every method the
- * installed Faker offers. The list is generated from the library itself
- * (scripts/generate-faker-paths.mjs, run after a Faker bump) and loaded the
- * first time it is needed, so activation does not pay for it.
+ * Completes the path of `{{$faker module.method}}` with the methods of the
+ * installed Faker that a .http line can call and whose value reads as text.
+ * The list is generated from the library itself by
+ * scripts/generate-faker-paths.mjs (run after a Faker bump; it says what is
+ * left out and why) and loaded the first time it is needed, so activation
+ * does not pay for it.
  */
 export class FakerCompletionItemProvider implements CompletionItemProvider {
     private static items: Promise<CompletionItem[]> | undefined;

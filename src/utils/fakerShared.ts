@@ -12,6 +12,15 @@
  * file to npm and to the GitHub release.
  */
 
+/**
+ * A Date becomes its ISO form: String() would give the machine's time zone
+ * and language (`Tue Oct 20 2026 06:34:29 GMT+0200 (hora de verano...)`),
+ * which no server parses and which changes from one machine to the next.
+ */
+function asText(value: unknown): string {
+    return value instanceof Date ? value.toISOString() : String(value);
+}
+
 /** `internet.email` -> value; an error when the path does not exist in faker. */
 export function resolveFakerPath(faker: unknown, path: string, params?: string): { value: string } | { error: string } {
     const parts = path.split('.');
@@ -30,9 +39,9 @@ export function resolveFakerPath(faker: unknown, path: string, params?: string):
                     return isNaN(n) ? p : n;
                 })
                 : [];
-            return { value: String(target(...args)) };
+            return { value: asText(target(...args)) };
         }
-        return { value: String(target) };
+        return { value: asText(target) };
     } catch (error) {
         return { error: `Faker error: ${error instanceof Error ? error.message : 'Unknown error'}` };
     }

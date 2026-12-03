@@ -16,11 +16,20 @@
 // - its .d.ts says what they take and return, and carries the JSDoc.
 //
 // A .http file can only pass space-separated words and numbers, and the value
-// is turned into text with String(). So a method is listed only when one of
-// its signatures needs nothing but strings, numbers or booleans, and returns
-// a primitive or a Date. That leaves out what would only ever produce
-// "[object Object]" or an error: helpers.arrayElement (needs an array),
-// science.chemicalElement (returns an object), date.between (needs { from, to }).
+// is turned into text with String() (toISOString() for a Date). So a method is
+// listed only when one of its signatures needs nothing but strings, numbers or
+// booleans, and returns a primitive or a Date. That leaves out what would only
+// ever produce "[object Object]" or an error: helpers.arrayElement (needs an
+// array), science.chemicalElement (returns an object), date.between (needs
+// { from, to }).
+// The types are not the whole story: color.cmyk has an overload returning a
+// string, but the call a .http line makes returns an array. So each method is
+// also called, the way the completion inserts it, with a fixed seed:
+// - an array or an object leaves it out, as for the types;
+// - an empty string (helpers.slugify with no text) makes its first optional
+//   parameter a placeholder of the snippet;
+// - a line break adds a note to its description: in a header it splits the
+//   header, in a JSON body it breaks the string.
 // Deprecated methods are left out too: a new .http file should not start
 // depending on something the next Faker major removes.
 // Faker's @example lines are kept as a sample value and, for calls with
@@ -96,6 +105,11 @@ function printable(type) {
     return type.getSymbol()?.name === 'Date';
 }
 
+/** Can it be a placeholder of the snippet: a word or a number satisfies it. */
+function primitiveParam(param) {
+    return acceptsPrimitive(checker.getTypeOfSymbolAtLocation(param, source));
+}
+
 /** The required parameters a .http line has to provide, or undefined if it cannot. */
 function requiredPrimitives(signature) {
     const required = [];
@@ -105,7 +119,7 @@ function requiredPrimitives(signature) {
         if (optional) {
             continue;
         }
-        if (!acceptsPrimitive(checker.getTypeOfSymbolAtLocation(param, source))) {
+        if (!primitiveParam(param)) {
             return undefined;
         }
         required.push(param.name);
@@ -117,17 +131,28 @@ const clean = text => text.replace(/\r\n/g, '\n').trim();
 
 /**
  * The first sentence only: the rest of Faker's prose is about calling it from
- * JavaScript, and the completion popup is not the place for it.
+ * JavaScript, and the completion popup is not the place for it. The period of
+ * an abbreviation (`e.g.`, `i.e.`) does not end it.
  */
 function summary(text) {
     const paragraph = clean(text).split(/\n\s*\n/)[0].replace(/\s*\n\s*/g, ' ');
-    return (/^.+?\.(?=\s|$)/.exec(paragraph)?.[0] ?? paragraph).replace(/:$/, '.');
+    return (/^.+?(?<!\b(?:e\.g|i\.e|etc|vs))\.(?=\s|$)/.exec(paragraph)?.[0] ?? paragraph).replace(/:$/, '.');
 }
 
-/** Long values (a JWT, a paragraph) only need to show their shape. */
+/**
+ * The value as the .http file gets it, not as JavaScript writes it: without
+ * its quotes (`'abc'`, `"CMXCIII"`) or the `n` of a bigint (`55422n`). An enum
+ * member (`Sex.Female`, whose value is `female`) says nothing true: dropped.
+ * Long values (a JWT, a paragraph) only need to show their shape.
+ */
 const MAX_VALUE = 60;
 function shortValue(comment) {
-    const value = comment.replace(/^\/\/\s*/, '').trim().replace(/^'(.*)'$/, '$1');
+    const value = comment.replace(/^\/\/\s*/, '').trim()
+        .replace(/^'(.*)'$|^"(.*)"$/, '$1$2')
+        .replace(/^(-?\d+)n$/, '$1');
+    if (/^[A-Z]\w*\.[A-Z]\w*$/.test(value)) {
+        return undefined;
+    }
     return value.length > MAX_VALUE ? `${value.slice(0, MAX_VALUE)}…` : value;
 }
 
@@ -137,6 +162,40 @@ function shortValue(comment) {
  * the surrounding `{{$faker ...}}` variable.
  */
 const UNUSABLE = new Set(['helpers.fake']);
+
+/**
+ * What the description has to add for a .http line. A pattern is a word, but
+ * `{3}` cannot be part of it: `{{$faker helpers.fromRegExp [a-z]{3}}}` ends at
+ * the first `}}`.
+ */
+const NOTES = {
+    'helpers.fromRegExp': 'A quantifier in braces such as `{3}` cannot be written: its `}` closes the variable. Repeat the class instead: `[a-z][a-z][a-z]`.',
+};
+const MULTILINE_NOTE = 'The value spans several lines: in a header it splits the header, in a JSON string it breaks the string.';
+
+/**
+ * Calls the method the way the completion inserts it, with a fixed seed so
+ * the result, and so --check, does not change from one run to the next.
+ * Random methods (lorem.text picks a lorem method at random) need many calls
+ * to show every kind of value they can give.
+ */
+const PROBES = 50;
+function probe(path, args) {
+    const [moduleName, method] = path.split('.');
+    faker.seed(1);
+    const values = [];
+    for (let i = 0; i < PROBES; i++) {
+        values.push(faker[moduleName][method](...args));
+    }
+    return {
+        object: values.some(v => typeof v === 'function' || (typeof v === 'object' && v !== null && !(v instanceof Date))),
+        empty: values.some(v => v === ''),
+        multiline: values.some(v => typeof v === 'string' && /[\r\n]/.test(v)),
+    };
+}
+
+/** The words of the first example, as resolveFakerPath passes them. */
+const exampleArgs = words => words.split(' ').map(w => (isNaN(Number(w)) ? w : Number(w)));
 
 const tagText = tag => clean(ts.displayPartsToString(tag.text ?? []));
 
@@ -205,11 +264,35 @@ for (const [moduleName, methods] of runtime) {
             continue;
         }
         const { sample, examples } = fromExamples(tags.filter(t => t.name === 'example').map(tagText), path);
+        let params = usable.required;
+        // Without an example to borrow its arguments from, a method with
+        // required parameters cannot be called here: the types vouch for it.
+        let found = params.length === 0 || examples.length ? probe(path, params.length ? exampleArgs(examples[0][0]) : []) : {};
+        if (found.object) {
+            skipped.push(`${path} (gives an array or an object)`);
+            continue;
+        }
+        if (found.empty && params.length === 0) {
+            // helpers.slugify(): with nothing to slugify, an empty string.
+            const first = usable.sig.getParameters()[0];
+            if (!first || !primitiveParam(first)) {
+                skipped.push(`${path} (empty without arguments)`);
+                continue;
+            }
+            params = [first.name];
+            found = examples.length ? probe(path, exampleArgs(examples[0][0])) : {};
+        }
+        const description = [
+            summary(ts.displayPartsToString(usable.sig.getDocumentationComment(checker))),
+            NOTES[path],
+            found.multiline ? MULTILINE_NOTE : undefined,
+        ].filter(Boolean).join(' ');
         entries.push({
             path,
-            description: summary(ts.displayPartsToString(usable.sig.getDocumentationComment(checker))),
-            ...(usable.required.length ? { params: usable.required } : {}),
-            ...(sample !== undefined ? { sample } : {}),
+            description,
+            ...(params.length ? { params } : {}),
+            // A sample of the call without arguments, which needs some now.
+            ...(sample !== undefined && params.length === 0 ? { sample } : {}),
             ...(examples.length ? { examples } : {}),
         });
     }

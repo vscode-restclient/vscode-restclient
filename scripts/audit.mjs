@@ -396,6 +396,9 @@ section('the package carries what it promises and nothing else');
 const packaged = run('npx --yes @vscode/vsce@4.0.0 ls --no-dependencies').output.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 const inPackage = (f) => packaged.includes(f);
 ok('the runner bundle ships in the package', inPackage('dist/cli.js'));
+// Loaded lazily: if the chunk were missing, nothing would be proposed after
+// `{{$faker ` and no test would say so.
+ok('the $faker completion list ships in the package', inPackage('dist/faker-paths.js'));
 ok('the declared binary is the one that ships', inPackage(pkg.bin.restclient.replace('./', '')));
 ok('the third-party notices ship', inPackage('THIRD-PARTY-NOTICES.txt') && inPackage('LICENSE'));
 ok('both languages ship', inPackage('package.nls.json') && inPackage('package.nls.es.json'));
