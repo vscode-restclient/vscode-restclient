@@ -41,6 +41,7 @@ A comment right above a file variable describes it: hovering `{{token}}`, or pic
 # Token from the admin console, valid 24 hours
 @token = abc123
 ```
+A file variable can be written in double or single quotes, which are not part of its value: `@pad = "  x  "` keeps its spaces, `@empty = ""` is empty, and `\"` inside double quotes is a quote. The editor and the runner read it the same way.
 
 ```http
 import ./lib/auth.http
