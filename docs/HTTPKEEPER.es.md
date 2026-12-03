@@ -42,6 +42,7 @@ Un comentario justo encima de una variable de fichero la describe: al pasar el r
 @token = abc123
 ```
 Una variable de fichero puede escribirse entre comillas dobles o simples, que no forman parte de su valor: `@relleno = "  x  "` conserva sus espacios, `@vacia = ""` está vacía, y `\"` dentro de comillas dobles es una comilla. El editor y el ejecutor la leen igual.
+El esquema (*outline*) nombra cada petición con el texto que sigue a su `###` (`### Listar las facturas`), como JetBrains, o con una línea `# @title Listar las facturas`, que manda sobre `@name`. `@name` manda sobre el texto del `###`, así que un fichero que ya nombra sus peticiones conserva su esquema.
 
 ```http
 import ./lib/auth.http

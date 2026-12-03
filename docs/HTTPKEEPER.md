@@ -42,6 +42,7 @@ A comment right above a file variable describes it: hovering `{{token}}`, or pic
 @token = abc123
 ```
 A file variable can be written in double or single quotes, which are not part of its value: `@pad = "  x  "` keeps its spaces, `@empty = ""` is empty, and `\"` inside double quotes is a quote. The editor and the runner read it the same way.
+The outline names a request after the text that follows its `###` (`### List the invoices`), as JetBrains does, or after a `# @title List the invoices` line, which wins over `@name`. `@name` wins over the `###` text, so a file that names its requests keeps the outline it had.
 
 ```http
 import ./lib/auth.http

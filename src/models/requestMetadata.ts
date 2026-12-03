@@ -33,6 +33,12 @@ export enum RequestMetadata {
      * text goes as it is (a body that is itself a template, for instance).
      */
     AllowUnresolved = 'allow-unresolved',
+
+    /**
+     * A free label for the request, shown in the outline in place of its
+     * `@name` or its method and path. Sends nothing.
+     */
+    Title = 'title',
 }
 
 export function fromString(value: string): RequestMetadata | undefined {

@@ -1,6 +1,7 @@
 import { CancellationToken, DocumentSymbolProvider, Location, Range, SymbolInformation, SymbolKind, TextDocument } from 'vscode';
 import * as Constants from '../common/constants';
 import { requestOutline } from '../core/urls';
+import { fromString, RequestMetadata } from '../models/requestMetadata';
 import { RequestParserFactory } from '../models/requestParserFactory';
 import { Selector } from '../utils/selector';
 import { VariableProcessor } from '../utils/variableProcessor';
@@ -15,14 +16,23 @@ export class HttpDocumentSymbolProvider implements DocumentSymbolProvider {
             { ignoreCommentLine: false , ignoreFileVariableDefinitionLine: false });
 
         for (let [blockStart, blockEnd] of requestRange) {
-            // get real start for current requestRange
+            // `# @title` names the request, then `# @name` as before, then the
+            // text after `###` (JetBrains): a file that names its requests
+            // keeps the outline it had.
+            const delimiterTitle = this.getDelimiterTitle(lines, blockStart);
+            let requestTitle: string | undefined;
             let requestName: string | undefined;
+            // get real start for current requestRange
             while (blockStart <= blockEnd) {
                 const line = lines[blockStart];
                 if (Selector.isEmptyLine(line) ||
                     Selector.isCommentLine(line)) {
                     if (Selector.isRequestVariableDefinitionLine(line)) {
                         requestName = Selector.getRequestVariableDefinitionName(line);
+                    }
+                    const title = this.getTitleMetadata(line);
+                    if (title) {
+                        requestTitle = title;
                     }
                     blockStart++;
                 } else if (Selector.isFileVariableDefinitionLine(line)) {
@@ -46,7 +56,7 @@ export class HttpDocumentSymbolProvider implements DocumentSymbolProvider {
             }
 
             if (blockStart <= blockEnd) {
-                const [name, container] = await this.getRequestSymbolInfo(lines[blockStart], requestName);
+                const [name, container] = await this.getRequestSymbolInfo(lines[blockStart], requestTitle ?? requestName ?? delimiterTitle);
                 symbols.push(
                     new SymbolInformation(
                         name,
@@ -58,6 +68,30 @@ export class HttpDocumentSymbolProvider implements DocumentSymbolProvider {
             }
         }
         return symbols;
+    }
+
+    /**
+     * The text after the `###` that opens the block, if any: JetBrains names
+     * the request with it. The block may start after blank lines. A banner's
+     * closing hashes go (`#### AUTH ####` gives `AUTH`), not a `#` that ends
+     * a word (`### C#`).
+     */
+    private getDelimiterTitle(lines: string[], blockStart: number): string | undefined {
+        let index = blockStart - 1;
+        while (index >= 0 && Selector.isEmptyLine(lines[index])) {
+            index--;
+        }
+        const matched = index >= 0 ? lines[index].match(/^#{3,}(.*?)(?:\s+#+)?\s*$/) : null;
+        const title = matched?.[1].trim();
+        return title || undefined;
+    }
+
+    private getTitleMetadata(line: string): string | undefined {
+        const matched = line.match(Constants.RequestMetadataRegex);
+        if (matched && fromString(matched[1]) === RequestMetadata.Title) {
+            return matched[2] || undefined;
+        }
+        return undefined;
     }
 
     private getFileVariableSymbolInfo(line: string): [string, string] {

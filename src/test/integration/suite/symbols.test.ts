@@ -46,4 +46,38 @@ describe('Rest Client · outline of a .http file', () => {
     assert.ok(request, JSON.stringify(symbols.map((s) => s.name)));
     assert.strictEqual(request!.name, 'GET localhost:3000/api/items');
   });
+
+  // P-112: a request can carry a free title for the outline (#646): the
+  // `# @title` directive, or the text after the `###` that opens the block, as
+  // in JetBrains. `@title` wins over `@name`, which wins over `###`, so a file
+  // that names its requests keeps the outline it had.
+  it('P-112 · "# @title" names the request in the outline, over its @name', async function () {
+    this.timeout(30000);
+    const symbols = await symbolsOf('# @title Créer un client (VIP)\n# @name createVip\nPOST /clients\n');
+    assert.deepStrictEqual(symbols.map((s) => s.name), ['Créer un client (VIP)']);
+  });
+
+  it('P-112 · the text after "###" names the request, as in JetBrains; a bare "###" does not', async function () {
+    this.timeout(30000);
+    const symbols = await symbolsOf('### List the clients\n\nGET /clients\n\n###\nGET /orders\n');
+    assert.deepStrictEqual(symbols.map((s) => s.name), ['List the clients', 'GET /orders']);
+  });
+
+  it('P-112 · "# @title" wins over the text after "###"', async function () {
+    this.timeout(30000);
+    const symbols = await symbolsOf('GET /first\n\n### Separator text\n# @title The real title\nGET /second\n');
+    assert.deepStrictEqual(symbols.map((s) => s.name), ['GET /first', 'The real title']);
+  });
+
+  it('P-112 · "# @name" wins over the text after "###": the outline of a file that names its requests stays the same', async function () {
+    this.timeout(30000);
+    const symbols = await symbolsOf('GET /first\n\n### Create a client\n# @name createClient\nPOST /clients\n');
+    assert.deepStrictEqual(symbols.map((s) => s.name), ['GET /first', 'createClient']);
+  });
+
+  it('P-112 · a banner\'s closing hashes are not part of the title; a # that ends a word is', async function () {
+    this.timeout(30000);
+    const symbols = await symbolsOf('################ AUTH ################\nGET /login\n\n### Learn C#\nGET /csharp\n');
+    assert.deepStrictEqual(symbols.map((s) => s.name), ['AUTH', 'Learn C#']);
+  });
 });
