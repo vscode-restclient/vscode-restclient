@@ -1,7 +1,7 @@
 import { TextDocument } from 'vscode';
 import * as Constants from '../../common/constants';
 import { closeImports } from '../../core/imports';
-import { fileVariableDescriptions } from '../../core/variables';
+import { fileVariableDescriptions, fileVariableValue } from '../../core/variables';
 import { DocumentCache } from '../../models/documentCache';
 import { ResolveErrorMessage } from '../../models/httpVariableResolveResult';
 import { VariableType } from '../../models/variableType';
@@ -115,22 +115,8 @@ export class FileVariableProvider implements HttpVariableProvider {
             const regex = new RegExp(Constants.FileVariableDefinitionRegex, 'g');
             let match: RegExpExecArray | null;
             while (match = regex.exec(line)) {
-                const [, key, originalValue] = match;
-                let value = "";
-                let isPrevCharEscape = false;
-                for (const currentChar of originalValue) {
-                    if (isPrevCharEscape) {
-                        isPrevCharEscape = false;
-                        value += this.escapee.get(currentChar) || currentChar;
-                    } else {
-                        if (currentChar === "\\") {
-                            isPrevCharEscape = true;
-                            continue;
-                        }
-                        value += currentChar;
-                    }
-                }
-                variables.set(key, { name: key, value, description: descriptions.get(key) });
+                const [, key, written] = match;
+                variables.set(key, { name: key, value: fileVariableValue(written), description: descriptions.get(key) });
             }
         }
 
