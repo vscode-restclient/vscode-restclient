@@ -16,8 +16,11 @@ export class HttpDocumentSymbolProvider implements DocumentSymbolProvider {
             { ignoreCommentLine: false , ignoreFileVariableDefinitionLine: false });
 
         for (let [blockStart, blockEnd] of requestRange) {
-            // `### Title` (JetBrains) names the request; `# @title` wins over it
-            let requestTitle = this.getDelimiterTitle(lines, blockStart);
+            // `# @title` names the request, then `# @name` as before, then the
+            // text after `###` (JetBrains): a file that names its requests
+            // keeps the outline it had.
+            const delimiterTitle = this.getDelimiterTitle(lines, blockStart);
+            let requestTitle: string | undefined;
             let requestName: string | undefined;
             // get real start for current requestRange
             while (blockStart <= blockEnd) {
@@ -53,7 +56,7 @@ export class HttpDocumentSymbolProvider implements DocumentSymbolProvider {
             }
 
             if (blockStart <= blockEnd) {
-                const [name, container] = await this.getRequestSymbolInfo(lines[blockStart], requestTitle ?? requestName);
+                const [name, container] = await this.getRequestSymbolInfo(lines[blockStart], requestTitle ?? requestName ?? delimiterTitle);
                 symbols.push(
                     new SymbolInformation(
                         name,
@@ -69,14 +72,16 @@ export class HttpDocumentSymbolProvider implements DocumentSymbolProvider {
 
     /**
      * The text after the `###` that opens the block, if any: JetBrains names
-     * the request with it. The block may start after blank lines.
+     * the request with it. The block may start after blank lines. A banner's
+     * closing hashes go (`#### AUTH ####` gives `AUTH`), not a `#` that ends
+     * a word (`### C#`).
      */
     private getDelimiterTitle(lines: string[], blockStart: number): string | undefined {
         let index = blockStart - 1;
         while (index >= 0 && Selector.isEmptyLine(lines[index])) {
             index--;
         }
-        const matched = index >= 0 ? lines[index].match(/^#{3,}(.*)$/) : null;
+        const matched = index >= 0 ? lines[index].match(/^#{3,}(.*?)(?:\s+#+)?\s*$/) : null;
         const title = matched?.[1].trim();
         return title || undefined;
     }

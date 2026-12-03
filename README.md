@@ -111,7 +111,7 @@ When you issue a request, a waiting spin icon will appear in the status bar unti
 
 ### Select Request Text
 
-If you need to store multiple requests in the same file and execute them at your convenience, REST Client Extension has got you covered. By using the three or more consecutive `#` symbol as a delimiter, you can create a separation between the requests that the extension can recognize. Once you have done this, simply place your cursor between the delimiters of the desired request, issue it as usual, and the extension will send it out without any hassle.
+If you need to store multiple requests in the same file and execute them at your convenience, REST Client Extension has got you covered. By using the three or more consecutive `#` symbol as a delimiter, you can create a separation between the requests that the extension can recognize. Once you have done this, simply place your cursor between the delimiters of the desired request, issue it as usual, and the extension will send it out without any hassle. Text after the delimiter (`### List the invoices`) is not sent: it names the request in the outline when the request has no `# @name` (see [Navigate to Symbols in Request File](#navigate-to-symbols-in-request-file)).
 
 ```http
 GET https://example.com/comments/1 HTTP/1.1
@@ -535,6 +535,7 @@ Currently, auto completion will be enabled for following seven categories:
 ### Navigate to Symbols in Request File
 
 A single `http` file may define lots of requests and file level custom variables, it will be difficult to find the request/variable you want. We leverage from the _Goto Symbol Feature_ of _Visual Studio Code_ to support to navigate(goto) to request/variable with shortcut `Ctrl+Shift+O`(`Cmd+Shift+O` for macOS), or simply press `F1`, type `@`.
+A request is listed under its `# @title`, else its `# @name`, else the text after the `###` delimiter that opens it (`### List the invoices`, as in JetBrains), else its method and URL.
 ![Goto Symbols](https://raw.githubusercontent.com/Huachao/vscode-restclient/master/images/navigate.png)
 
 ## Environments
@@ -867,6 +868,7 @@ REST Client Extension also supports request-level settings for each independent 
 | no-cookie-jar | `# @no-cookie-jar` | Don't save cookies in the cookie jar                          |
 | allow-unresolved | `# @allow-unresolved` | Send the request even if a `{{variable}}` cannot be resolved: the text goes as it is |
 | set | `# @set name = response.body.$.path` | Keep a value of the response in `name` for the requests that follow (see below) |
+| title | `# @title List the invoices` | Name the request in the outline, over its `@name`; nothing is sent |
 
 > All the above leading `#` can be replaced with `//`
 
