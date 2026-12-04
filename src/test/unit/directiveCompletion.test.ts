@@ -6,8 +6,10 @@ import { COMMON_HEADERS, DIRECTIVE_NAMES, DIRECTIVE_SNIPPETS, directiveContext, 
 const BR = String.fromCharCode(10);
 const j = (...l: string[]) => l.join(BR);
 
+// The headers as the cache holds them: in the case the server sent
+// (HttpClient.normalizeHeaderNames), not lowercase.
 const response = {
-    headers: { 'content-type': 'application/json', 'x-request-id': 'r-1', 'set-cookie': ['a=1', 'b=2'] },
+    headers: { 'Content-Type': 'application/json', 'X-Request-Id': 'r-1', 'Set-Cookie': ['a=1', 'b=2'] },
     body: JSON.stringify({
         token: 'tok-123',
         user: { id: 7, roles: ['a', 'b'] },
@@ -100,7 +102,7 @@ describe('completion of # @set · the sources', () => {
 
     it('P-108 · response. may be left out, as for the reader: body.$. and headers. propose as they were started', () => {
         assert.deepStrictEqual(texts('body.$.user.'), ['body.$.user.id', 'body.$.user.roles']);
-        assert.deepStrictEqual(texts('headers.x'), ['headers.x-request-id']);
+        assert.deepStrictEqual(texts('headers.x'), ['headers.X-Request-Id']);
         for (const text of [...texts('body.$.'), ...texts('headers.')]) {
             assert.strictEqual(parseCapture(`name = ${text}`).problem, undefined, `"${text}" is proposed and refused`);
         }
@@ -117,10 +119,12 @@ describe('completion of # @set · the sources', () => {
 
     it('P-108 · the headers of the cached response, with their value, and only those', () => {
         const headers = sourceCandidates('response.headers.', response);
-        assert.deepStrictEqual(headers.map(c => c.label), ['content-type', 'x-request-id', 'set-cookie']);
+        assert.deepStrictEqual(headers.map(c => c.label), ['Content-Type', 'X-Request-Id', 'Set-Cookie']);
         assert.ok(headers.every(c => c.kind === 'header'));
-        assert.strictEqual(headers.find(c => c.label === 'x-request-id')!.value, 'r-1');
-        assert.deepStrictEqual(texts('response.headers.X-', response), ['response.headers.x-request-id']);
+        assert.strictEqual(headers.find(c => c.label === 'X-Request-Id')!.value, 'r-1');
+        // Proposed in the case the server sent, whatever the case typed: the
+        // reader of # @set ignores it.
+        assert.deepStrictEqual(texts('response.headers.x-', response), ['response.headers.X-Request-Id']);
     });
 
     it('P-108 · the tooltip shows a beginning of a value, and nothing of a credential', () => {

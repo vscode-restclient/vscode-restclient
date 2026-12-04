@@ -138,8 +138,7 @@ const PATH_KEY_RE = /^[^.[\]\s*]+$/;
 const STEP_RE = /\.([^.[\]\s*]+)|\[(\d+)\]/g;
 /**
  * The headers worth keeping that most responses carry, proposed when the
- * request has no cached response yet. Lowercase, as the cache stores them;
- * the reader of `# @set` ignores the case anyway.
+ * request has no cached response yet. 
  */
 export const COMMON_HEADERS: readonly string[] = ['location', 'content-type', 'etag', 'set-cookie', 'x-request-id'];
 /** How many elements of an array are proposed as `[n]`. */
