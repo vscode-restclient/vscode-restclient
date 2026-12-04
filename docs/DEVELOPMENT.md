@@ -68,7 +68,7 @@ l10n/, package.nls*.json  English and Spanish strings
 | `test:mcp` | the MCP server, driven over stdio the way an agent does |
 | `test:l10n` | both languages complete, nothing extra |
 | `build` | the production bundles |
-| `audit` | 110 checks, listed below |
+| `audit` | 112 checks, listed below |
 | `test:vsix` | packages the `.vsix`, installs it in a clean VS Code (in Spanish) and exercises it: the only test that sees what reaches the user |
 
 `npm run test:integration` runs the <!-- tests:integration -->69<!-- /tests --> integration tests inside a real VS Code
@@ -122,7 +122,8 @@ groups are:
   css/js, icons) exists and is in the package; every command a document link
   invokes exists; the `{{$faker ` completion list
   (`src/utils/static/fakerPaths.json`) matches the installed Faker
-  (`node scripts/generate-faker-paths.mjs --check`).
+  (`node scripts/generate-faker-paths.mjs --check`), and its lazy chunk
+  `dist/faker-paths.js` is in the package.
 - **The extension and the webview agree.** The two sides talk over
   `postMessage`, and `webview/main.js` is plain JavaScript nothing
   type-checks. The audit holds a `CONTRACT` of every message and its keys and
