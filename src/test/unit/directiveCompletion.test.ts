@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import { parseCapture } from '../../core/captures';
 import { RequestMetadata } from '../../models/requestMetadata';
-import { COMMON_HEADERS, DIRECTIVE_NAMES, DIRECTIVE_SNIPPETS, directiveContext, directiveInsertText, matchingDirectives, setNameCandidates, shownValue, sourceCandidates } from '../../providers/directiveCompletion';
+import { COMMON_HEADERS, DIRECTIVE_NAMES, DIRECTIVE_SNIPPETS, directiveContext, directiveInsertText, matchingDirectives, setNameCandidates, shownValue, sourceCandidates, stepCandidates } from '../../providers/directiveCompletion';
 
 const BR = String.fromCharCode(10);
 const j = (...l: string[]) => l.join(BR);
@@ -56,8 +56,8 @@ describe('completion of # @set · where the cursor is', () => {
         assert.deepStrictEqual(directiveContext('  // @no-re'), { kind: 'directive', prefix: 'no-re', suffix: '', followed: false });
         assert.deepStrictEqual(directiveContext('# @set '), { kind: 'set-name', prefix: '', suffix: '' });
         assert.deepStrictEqual(directiveContext('# @set to'), { kind: 'set-name', prefix: 'to', suffix: '' });
-        assert.deepStrictEqual(directiveContext('# @set token = '), { kind: 'set-source', prefix: '', suffix: '' });
-        assert.deepStrictEqual(directiveContext('# @set token=response.bo'), { kind: 'set-source', prefix: 'response.bo', suffix: '' });
+        assert.deepStrictEqual(directiveContext('# @set token = '), { kind: 'set-source', prefix: '', suffix: '', goesOn: false });
+        assert.deepStrictEqual(directiveContext('# @set token=response.bo'), { kind: 'set-source', prefix: 'response.bo', suffix: '', goesOn: false });
     });
 
     it('P-107 · accepting a proposal replaces the whole part, what follows the cursor included', () => {
@@ -74,8 +74,38 @@ describe('completion of # @set · where the cursor is', () => {
         assert.strictEqual(accept('# @set to', 'ken = response.headers.etag', 'token'), '# @set token = response.headers.etag');
     });
 
+    it('P-107 · in a source, a proposal replaces the step being typed and keeps the rest of the path', () => {
+        const at = (before: string, after: string) => directiveContext(`# @set x = ${before}`, after)!;
+        // The `]` the editor closed is part of the step; what follows it is not.
+        assert.deepStrictEqual(at('response.body.$.items[', ']'), { kind: 'set-source', prefix: 'response.body.$.items[', suffix: ']', goesOn: false });
+        assert.deepStrictEqual(at('response.body.$.items[', '].id'), { kind: 'set-source', prefix: 'response.body.$.items[', suffix: ']', goesOn: true });
+        // A key renamed at the end, then in the middle of the path.
+        assert.strictEqual(accept('# @set x = response.body.$.to', 'ken', 'response.body.$.total'), '# @set x = response.body.$.total');
+        assert.strictEqual(accept('# @set x = response.body.$.da', 'ta.id', 'response.body.$.data2'), '# @set x = response.body.$.data2.id');
+        assert.strictEqual(accept('# @set x = response.body.$.items[', '].id', 'response.body.$.items[0]'), '# @set x = response.body.$.items[0].id');
+        assert.strictEqual(accept('# @set x = response.body.$.da', 'ta  ', 'response.body.$.data2'), '# @set x = response.body.$.data2  ');
+    });
+
+    it('P-107 · when the path goes on, a level writes its step only, once, and does not open the next one', () => {
+        const steps = (before: string, after: string) => {
+            const c = directiveContext(`# @set x = ${before}`, after)!;
+            assert.ok(c.kind === 'set-source' && c.goesOn);
+            return stepCandidates(sourceCandidates(c.prefix, response), c.prefix).map(s => s.text);
+        };
+        // Without the cut: `response..body.$.id`, `response.body.$..$.id`.
+        assert.deepStrictEqual(steps('resp', 'onse.body.$.id'), ['response']);
+        assert.deepStrictEqual(steps('response.', 'body.$.id'), ['response.body', 'response.headers']);
+        assert.deepStrictEqual(steps('response.he', 'aders.Date'), ['response.headers']);
+        assert.deepStrictEqual(steps('body.', '$.id'), ['body.$']);
+        assert.strictEqual(accept('# @set x = body.', '$.id', 'body.$'), '# @set x = body.$.id');
+        assert.strictEqual(accept('# @set x = response.bo', 'dy.$.id', steps('response.bo', 'dy.$.id')[0]), '# @set x = response.body.$.id');
+        // A path proposal is one step already: kept as is.
+        assert.deepStrictEqual(steps('response.body.$.us', 'er.id'), ['response.body.$.user']);
+        assert.ok(stepCandidates(sourceCandidates('response.', response), 'response.').every(c => !c.text.endsWith('.')));
+    });
+
     it('P-107 · a name with a dash is a name, as for the reader; # @SET and plain comments are not directives', () => {
-        assert.deepStrictEqual(directiveContext('# @set my-token = '), { kind: 'set-source', prefix: '', suffix: '' });
+        assert.deepStrictEqual(directiveContext('# @set my-token = '), { kind: 'set-source', prefix: '', suffix: '', goesOn: false });
         assert.strictEqual(directiveContext('# @SET token = '), undefined);
         assert.strictEqual(directiveContext('# a comment'), undefined);
         assert.strictEqual(directiveContext('GET http://x/@'), undefined);

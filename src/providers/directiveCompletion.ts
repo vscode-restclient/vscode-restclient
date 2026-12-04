@@ -43,7 +43,10 @@ export function directiveInsertText(name: DirectiveName, followed: boolean): str
  * Where the cursor is, in a `# @` line, and what has been typed of it.
  * `prefix` is the part being completed before the cursor, `suffix` its rest
  * after the cursor: a proposal replaces both, so that a `]` closed by the
- * editor, or the end of a name being edited, does not stay behind.
+ * editor, or the end of a name being edited, does not stay behind. For a
+ * source, the rest stops at the end of the step being typed (the next `.`,
+ * `[` or blank): what follows is kept, as VS Code does when a property is
+ * completed in the middle of a path.
  */
 export type DirectiveContext =
     /**
@@ -53,8 +56,11 @@ export type DirectiveContext =
     | { kind: 'directive'; prefix: string; suffix: string; followed: boolean }
     /** `# @set to|`: the variable `# @set` writes. */
     | { kind: 'set-name'; prefix: string; suffix: string }
-    /** `# @set token = response.bo|`: where the value comes from. */
-    | { kind: 'set-source'; prefix: string; suffix: string };
+    /**
+     * `# @set token = response.bo|`: where the value comes from.
+     * `goesOn`: the source goes on after the step (`da|ta.id`).
+     */
+    | { kind: 'set-source'; prefix: string; suffix: string; goesOn: boolean };
 
 const COMMENT = String.raw`^[ \t]*(?:#|\/\/)[ \t]*`;
 /** The name rule of parseCapture: letters, digits, `_` and `-`, not starting with a digit. */
@@ -65,7 +71,8 @@ const SET_NAME_RE = new RegExp(`${COMMENT}@set[ \\t]+(${NAME})?$`);
 const SET_SOURCE_RE = new RegExp(`${COMMENT}@set[ \\t]+${NAME}[ \\t]*=[ \\t]*(\\S*)$`);
 
 const WORD_AHEAD_RE = /^[\w-]*/;
-const SOURCE_AHEAD_RE = /^\S*/;
+/** The rest of the step being typed: up to the next `.`, `[` or blank; a `]` closed by the editor goes with it. */
+const SOURCE_AHEAD_RE = /^[^\s.[]*/;
 
 /** What is being typed, from the text of the line before and after the cursor. */
 export function directiveContext(beforeCursor: string, afterCursor = ''): DirectiveContext | undefined {
@@ -80,7 +87,8 @@ export function directiveContext(beforeCursor: string, afterCursor = ''): Direct
     }
     m = SET_SOURCE_RE.exec(beforeCursor);
     if (m) {
-        return { kind: 'set-source', prefix: m[1], suffix: SOURCE_AHEAD_RE.exec(afterCursor)![0] };
+        const suffix = SOURCE_AHEAD_RE.exec(afterCursor)![0];
+        return { kind: 'set-source', prefix: m[1], suffix, goesOn: /^[.[]/.test(afterCursor.slice(suffix.length)) };
     }
     return undefined;
 }
@@ -115,7 +123,7 @@ export interface ResponseShape {
 }
 
 export interface SourceCandidate {
-    /** The whole source, from just after `=`: it replaces everything typed there. */
+    /** The source from just after `=`: it replaces what was typed up to the end of the step being typed. */
     text: string;
     /** The part after the last `.`, for the label. */
     label: string;
@@ -138,7 +146,7 @@ const PATH_KEY_RE = /^[^.[\]\s*]+$/;
 const STEP_RE = /\.([^.[\]\s*]+)|\[(\d+)\]/g;
 /**
  * The headers worth keeping that most responses carry, proposed when the
- * request has no cached response yet. 
+ * request has no cached response yet.
  */
 export const COMMON_HEADERS: readonly string[] = ['location', 'content-type', 'etag', 'set-cookie', 'x-request-id'];
 /** How many elements of an array are proposed as `[n]`. */
@@ -202,6 +210,30 @@ export function sourceCandidates(prefix: string, response?: ResponseShape): Sour
             candidate('response.headers.', 'level'));
     }
     return out.filter(c => startsWithIgnoringCase(c.filter ?? c.text, prefix));
+}
+
+/**
+ * When the path goes on after the cursor (`response.bo|dy.$.id`): each level
+ * is cut to the step being typed, so it does not repeat what follows, and
+ * duplicates are dropped.
+ */
+export function stepCandidates(candidates: readonly SourceCandidate[], prefix: string): SourceCandidate[] {
+    const seen = new Set<string>();
+    const out: SourceCandidate[] = [];
+    for (const c of candidates) {
+        let step = c;
+        if (c.kind === 'level') {
+            const end = c.text.slice(prefix.length).search(/[.[]/);
+            if (end >= 0) {
+                step = { ...candidate(c.text.slice(0, prefix.length + end), 'level'), filter: c.filter };
+            }
+        }
+        if (!seen.has(step.text)) {
+            seen.add(step.text);
+            out.push(step);
+        }
+    }
+    return out;
 }
 
 /** The next steps of a JSON path, after the part of `typed` that is complete. */

@@ -22,6 +22,7 @@ import {
     setNameCandidates,
     SourceCandidate,
     sourceCandidates,
+    stepCandidates,
 } from './directiveCompletion';
 
 /**
@@ -41,9 +42,10 @@ export class HttpDirectiveCompletionItemProvider implements CompletionItemProvid
             return undefined;
         }
 
-        // Every proposal replaces its whole part of the line, what was typed
-        // before the cursor and what follows it (a `]` the editor closed, the
-        // end of a name being edited), whatever VS Code considers a word there.
+        // Every proposal replaces its part of the line, what was typed before
+        // the cursor and what follows it (a `]` the editor closed, the end of
+        // a name being edited), whatever VS Code considers a word there. For a
+        // source, only up to the end of the step: the rest of the path stays.
         const range = new Range(
             position.translate(0, -context.prefix.length),
             position.translate(0, context.suffix.length));
@@ -71,7 +73,8 @@ export class HttpDirectiveCompletionItemProvider implements CompletionItemProvid
 
             case 'set-source': {
                 const { response, own } = this.cachedResponse(document, position);
-                return sourceCandidates(context.prefix, response)
+                const candidates = sourceCandidates(context.prefix, response);
+                return (context.goesOn ? stepCandidates(candidates, context.prefix) : candidates)
                     // The values come from the response the tooltip claims: one
                     // sent from another file, or the same name elsewhere, still
                     // gives its paths, not its values.
@@ -87,7 +90,7 @@ export class HttpDirectiveCompletionItemProvider implements CompletionItemProvid
         item.insertText = candidate.text;
         item.filterText = candidate.filter ?? candidate.text;
         item.range = range;
-        if (candidate.kind === 'level') {
+        if (candidate.kind === 'level' && candidate.text.endsWith('.')) {
             // Choosing a level opens the next one right away.
             item.command = { title: '', command: 'editor.action.triggerSuggest' };
         } else {
