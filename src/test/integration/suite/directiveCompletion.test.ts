@@ -8,9 +8,9 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const setting = (key: string, value: unknown) =>
   vscode.workspace.getConfiguration('rest-client').update(key, value, vscode.ConfigurationTarget.Global);
 
-/** The completion items at the end of `line`. */
-async function completionsAt(doc: vscode.TextDocument, line: number): Promise<vscode.CompletionItem[]> {
-  const position = new vscode.Position(line, doc.lineAt(line).text.length);
+/** The completion items at `character` of `line`, by default at its end. */
+async function completionsAt(doc: vscode.TextDocument, line: number, character = doc.lineAt(line).text.length): Promise<vscode.CompletionItem[]> {
+  const position = new vscode.Position(line, character);
   const list = (await vscode.commands.executeCommand(
     'vscode.executeCompletionItemProvider', doc.uri, position)) as vscode.CompletionList;
   return list.items;
@@ -22,9 +22,10 @@ const inserted = (i: vscode.CompletionItem) =>
 const rangeStart = (i: vscode.CompletionItem) =>
   i.range instanceof vscode.Range ? i.range.start : (i.range as { replacing: vscode.Range } | undefined)?.replacing.start;
 
-// P-106 and P-108, in the editor: the provider is registered for .http files,
-// proposes the directives the extension reads, and, once a named request has
-// been sent, the headers and JSON paths of its response for `# @set`.
+// P-106, P-107 and P-108, in the editor: the provider is registered for .http
+// files, proposes the directives the extension reads, and, once a named request
+// has been sent, the headers and JSON paths of its response for `# @set`, each
+// replacing the step being typed.
 describe('Rest Client · completion of # @ directives', () => {
   before(async () => {
     const ext = vscode.extensions.getExtension('vscode-restclient.restclient');
@@ -83,5 +84,28 @@ describe('Rest Client · completion of # @ directives', () => {
     for (const key of ['path', 'header', 'received']) {
       assert.ok(paths.includes(`response.body.$.${key}`), `$.${key} is not proposed: ` + paths.slice(0, 10).join(', '));
     }
+  });
+
+  it('P-107 · in the editor, a proposal replaces the ] the editor closed and keeps the rest of the path', async function () {
+    this.timeout(60000);
+    const doc = await vscode.workspace.openTextDocument({ language: 'http', content: `# @name p107list\nGET ${BASE}/list\n` });
+    await vscode.window.showTextDocument(doc, { preview: false });
+    await vscode.commands.executeCommand('rest-client.request');
+    for (let i = 0; i < 80 && !vscode.workspace.textDocuments.some((d) => d !== doc && d.getText().includes('"items"')); i++) {
+      await wait(250);
+    }
+
+    // `[` closes itself: the cursor is between `[` and `]`, and the path goes on.
+    // Replacing to the next blank, as before, would drop `.id`; replacing
+    // nothing after the cursor would leave `items[0]].id`.
+    const editor = await vscode.window.showTextDocument(doc, { preview: false });
+    const line = '# @set p107 = response.body.$.items[].id';
+    await editor.edit((e) => e.insert(new vscode.Position(1, 0), line + '\n'));
+    const items = await completionsAt(doc, 1, line.indexOf(']'));
+    const first = items.find((i) => inserted(i) === 'response.body.$.items[0]');
+    assert.ok(first, 'proposed: ' + items.map(inserted).slice(0, 10).join(', '));
+    assert.ok(first!.range instanceof vscode.Range, 'the item has no single range');
+    await editor.edit((e) => e.replace(first!.range as vscode.Range, inserted(first!)));
+    assert.strictEqual(doc.lineAt(1).text, '# @set p107 = response.body.$.items[0].id');
   });
 });
