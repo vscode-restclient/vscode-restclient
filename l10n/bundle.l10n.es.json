@@ -77,6 +77,7 @@
     "Asks for the value of a variable when the request is sent": "Pide el valor de una variable al enviar la petición",
     "Maximum time in milliseconds; for a WebSocket, how long to listen": "Tiempo máximo en milisegundos; en un WebSocket, cuánto tiempo escuchar",
     "Sends the request even if a variable is not resolved": "Envía la petición aunque una variable no esté resuelta",
+    "Names the request in the outline; sends nothing": "Nombra la petición en el esquema; no envía nada",
     "Keeps a value of the response for the requests that follow": "Guarda un valor de la respuesta para las peticiones que siguen",
     "Checks the response: status, headers, body or time": "Comprueba la respuesta: estado, cabeceras, cuerpo o tiempo"
 }

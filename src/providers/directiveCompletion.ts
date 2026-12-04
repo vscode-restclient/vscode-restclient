@@ -23,6 +23,7 @@ export const DIRECTIVE_SNIPPETS: Readonly<Record<DirectiveName, string>> = {
     [RequestMetadata.Prompt]: 'prompt ${1:name} ${2:description}',
     [RequestMetadata.Timeout]: 'timeout ${1:5000}',
     [RequestMetadata.AllowUnresolved]: 'allow-unresolved',
+    [RequestMetadata.Title]: 'title ${1:label}',
     set: 'set ${1:name} = response.${2|body.$.,headers.|}$0',
     assert: 'assert ${1:status} ${2|==,!=,<,>,contains,matches,exists|} $0',
 };

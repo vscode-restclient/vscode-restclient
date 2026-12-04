@@ -127,6 +127,7 @@ function describe(name: DirectiveName): string {
         case RequestMetadata.Prompt: return l10n.t('Asks for the value of a variable when the request is sent');
         case RequestMetadata.Timeout: return l10n.t('Maximum time in milliseconds; for a WebSocket, how long to listen');
         case RequestMetadata.AllowUnresolved: return l10n.t('Sends the request even if a variable is not resolved');
+        case RequestMetadata.Title: return l10n.t('Names the request in the outline; sends nothing');
         case 'set': return l10n.t('Keeps a value of the response for the requests that follow');
         case 'assert': return l10n.t('Checks the response: status, headers, body or time');
     }

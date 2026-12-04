@@ -33,7 +33,6 @@ describe('completion of # @ directives', () => {
         assert.deepStrictEqual(
             [...DIRECTIVE_NAMES].sort(),
             [...Object.values(RequestMetadata), 'set', 'assert'].sort());
-        assert.ok(!(DIRECTIVE_NAMES as string[]).includes('title'), '# @title is not read here');
         for (const name of DIRECTIVE_NAMES) {
             assert.ok(DIRECTIVE_SNIPPETS[name].startsWith(name), `the snippet of @${name} writes another directive`);
         }
