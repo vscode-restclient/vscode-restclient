@@ -76,8 +76,13 @@ describe('Rest Client · completion of # @ directives', () => {
     // `date` is not one of the common headers proposed with no cached response:
     // only the response of p108login can bring it. The cache keeps the case the
     // server sent (`Date` from Node), and the reader of # @set ignores it.
-    const headers = (await completionsAt(doc, 1)).map(inserted);
+    const items = await completionsAt(doc, 1);
+    const headers = items.map(inserted);
     assert.ok(headers.some((h) => h.toLowerCase() === 'response.headers.date'), 'headers proposed: ' + headers.slice(0, 10).join(', '));
+    // Only the sources of # @set: not the general list (`Accept:`, `CONNECT`,
+    // the `$aadV2Token` snippet…), whose items are all detailed `HTTP …`.
+    const general = items.filter((i) => i.detail?.startsWith('HTTP '));
+    assert.deepStrictEqual(general.map(label), [], 'the general list comes too');
 
     await editor.edit((e) => e.replace(doc.lineAt(1).range, '# @set p108 = response.body.$.'));
     const paths = (await completionsAt(doc, 1)).map(inserted);
