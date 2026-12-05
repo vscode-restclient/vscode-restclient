@@ -3,6 +3,28 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0](https://github.com/vscode-restclient/vscode-restclient/compare/v2.4.0...v3.0.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* quotes around the whole value of a file variable are no longer part of the value. `@name = "John"` now gives `John`; write `@name = \"John\"` to keep them. The terminal runner now reads `\n`, `\t` and `\\` in file variables, as the editor does.
+
+### Features
+
+* $faker completion lists the Faker methods a request can call ([#76](https://github.com/vscode-restclient/vscode-restclient/issues/76)) ([a7f850a](https://github.com/vscode-restclient/vscode-restclient/commit/a7f850aac6d74337cc09b99a6ed95031026b4f6a))
+* add directives completion ([#82](https://github.com/vscode-restclient/vscode-restclient/issues/82)) ([ae61de8](https://github.com/vscode-restclient/vscode-restclient/commit/ae61de8c1a7dcef26ad96f3ced3bc6323c8a3341))
+* file variables accept double or single quotes ([#79](https://github.com/vscode-restclient/vscode-restclient/issues/79)) ([9e00203](https://github.com/vscode-restclient/vscode-restclient/commit/9e00203d6223daab0cad0ccdd884bf1271c22602))
+* name a request in the outline with `# [@title](https://github.com/title)` or the text after `###` ([#86](https://github.com/vscode-restclient/vscode-restclient/issues/86)) ([8445e1c](https://github.com/vscode-restclient/vscode-restclient/commit/8445e1c970e66a2f7a7085643deabda08f5233b2))
+* new icon, braces around the two arrows on an indigo tile ([#89](https://github.com/vscode-restclient/vscode-restclient/issues/89)) ([27db452](https://github.com/vscode-restclient/vscode-restclient/commit/27db452413fc33916605bb99d9b35ea774846563))
+* the comment  above a file variable describes it in the hover ([#80](https://github.com/vscode-restclient/vscode-restclient/issues/80)) ([50ff48a](https://github.com/vscode-restclient/vscode-restclient/commit/50ff48a8a06b3c35bb4b5077ffaf078686fc0e61))
+
+
+### Bug Fixes
+
+* a delimiter that is only decoration does not name the request in the outline ([#94](https://github.com/vscode-restclient/vscode-restclient/issues/94)) ([652505b](https://github.com/vscode-restclient/vscode-restclient/commit/652505baaad3306e8e20083cd045da9fe38144ff))
+* two setting descriptions named rest-client.largeResponseSizeLimitInMB, which does not exist ([#92](https://github.com/vscode-restclient/vscode-restclient/issues/92)) ([5ee1923](https://github.com/vscode-restclient/vscode-restclient/commit/5ee1923e063ffed126a41ff48a6b6cb3adbe461f))
+
 ## [2.4.0](https://github.com/vscode-restclient/vscode-restclient/compare/v2.3.1...v2.4.0) (2026-11-29)
 
 
