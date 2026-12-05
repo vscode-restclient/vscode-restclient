@@ -1,0 +1,31 @@
+# The documentation site, built by GitHub Pages from docs/ on master.
+# The English pages live at the root of docs/; a translation will live in
+# docs/<language>/ with the same tree (docs/es/ first).
+title: REST Client CE
+description: Send HTTP requests from a .http file and read the response in Visual Studio Code.
+url: https://vscode-restclient.github.io
+baseurl: /vscode-restclient
+
+# Pinned on purpose: unpinned, the site would change whenever the theme does,
+# with no commit of ours to point at. The audit refuses a bare name.
+remote_theme: just-the-docs/just-the-docs@v0.12.0
+plugins:
+  - jekyll-remote-theme
+
+# Mermaid is left off: no page has a diagram yet. Whether it is loaded from a
+# CDN or served from docs/assets is decided with the first diagram.
+
+search_enabled: true
+heading_anchors: true
+back_to_top: true
+aux_links:
+  "REST Client CE on GitHub":
+    - "https://github.com/vscode-restclient/vscode-restclient"
+
+# Files of docs/ that are not pages of the site. The audit reads this list.
+exclude:
+  - PRS-REVISADOS.md   # internal: triage of the original's pull requests
+  - triage-prs.json    # internal: same
+  - HTTPKEEPER.md      # moved into the site and the README by the next PR
+  - HTTPKEEPER.es.md
+  - DEVELOPMENT.md     # moved into Contributing later
