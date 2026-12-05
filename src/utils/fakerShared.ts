@@ -12,6 +12,15 @@
  * file to npm and to the GitHub release.
  */
 
+/**
+ * A Date becomes its ISO form: String() would give the machine's time zone
+ * and language (`Tue Oct 20 2026 06:34:29 GMT+0200 (hora de verano...)`),
+ * which no server parses and which changes from one machine to the next.
+ */
+function asText(value: unknown): string {
+    return value instanceof Date ? value.toISOString() : String(value);
+}
+
 /** `internet.email` -> value; an error when the path does not exist in faker. */
 export function resolveFakerPath(faker: unknown, path: string, params?: string): { value: string } | { error: string } {
     const parts = path.split('.');
@@ -30,9 +39,9 @@ export function resolveFakerPath(faker: unknown, path: string, params?: string):
                     return isNaN(n) ? p : n;
                 })
                 : [];
-            return { value: String(target(...args)) };
+            return { value: asText(target(...args)) };
         }
-        return { value: String(target) };
+        return { value: asText(target) };
     } catch (error) {
         return { error: `Faker error: ${error instanceof Error ? error.message : 'Unknown error'}` };
     }
@@ -50,4 +59,35 @@ export async function loadFaker(): Promise<unknown> {
         cached = mod.faker;
     }
     return cached;
+}
+
+/** One entry of `static/fakerPaths.json`, generated at build time by scripts/generate-faker-paths.mjs. */
+export interface FakerPath {
+    path: string;
+    description: string;
+    /** Required parameters, inserted as snippet placeholders. */
+    params?: string[];
+    /** What a call with no arguments gives, from Faker's own examples. */
+    sample?: string;
+    /** Faker's examples with arguments a .http line can carry: [arguments, value?]. */
+    examples?: [string, string?][];
+}
+
+/** The entry's examples as `.http` lines: `{{$faker string.alphanumeric 5}} // 3e5V7`. */
+export function fakerExampleLines(entry: FakerPath): string[] {
+    const line = (args: string, value?: string) =>
+        `{{$faker ${args ? `${entry.path} ${args}` : entry.path}}}${value === undefined ? '' : ` // ${value}`}`;
+    return [
+        ...(entry.sample !== undefined ? [line('', entry.sample)] : []),
+        ...(entry.examples ?? []).map(([args, value]) => line(args, value)),
+    ];
+}
+
+/**
+ * The path being typed when the cursor sits right after `{{$faker ` (or in
+ * the middle of its path): `{{$faker inter` -> `inter`, `{{$faker ` -> ``.
+ * `undefined` anywhere else, including once a parameter is being typed.
+ */
+export function fakerPathBeingTyped(lineBeforeCursor: string): string | undefined {
+    return /\{\{\s*\$faker\s+([\w.]*)$/.exec(lineBeforeCursor)?.[1];
 }

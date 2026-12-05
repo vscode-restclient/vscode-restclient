@@ -1,5 +1,7 @@
 import { CancellationToken, CompletionItem, CompletionItemKind, CompletionItemProvider, Position, Range, SnippetString, TextDocument } from 'vscode';
+import * as Constants from '../common/constants';
 import { ElementType } from '../models/httpElement';
+import { fakerPathBeingTyped } from '../utils/fakerShared';
 import { HttpElementFactory } from '../utils/httpElementFactory';
 import { VariableUtility } from "../utils/variableUtility";
 import { directiveContext } from './directiveCompletion';
@@ -9,10 +11,13 @@ export class HttpCompletionItemProvider implements CompletionItemProvider {
         if (!!VariableUtility.getPartialRequestVariableReferencePathRange(document, position)) {
             return undefined;
         }
+        const line = document.lineAt(position).text;
+        const beforeCursor = line.substring(0, position.character);
         // Where a `# @` directive is being typed, only HttpDirectiveCompletionItemProvider
         // has something to propose: headers, methods and snippets would mix into its list.
-        const line = document.lineAt(position).text;
-        if (directiveContext(line.substring(0, position.character), line.substring(position.character))) {
+        // After `{{$faker ` only Faker paths make sense: FakerCompletionItemProvider has them.
+        if (directiveContext(beforeCursor, line.substring(position.character))
+            || fakerPathBeingTyped(beforeCursor) !== undefined) {
             return undefined;
         }
 
@@ -22,7 +27,7 @@ export class HttpCompletionItemProvider implements CompletionItemProvider {
         // `{{{{variable}}}}`.
         const inner = HttpCompletionItemProvider.rangeInsideBraces(document, position);
 
-        const elements = await HttpElementFactory.getHttpElements(document, document.lineAt(position).text);
+        const elements = await HttpElementFactory.getHttpElements(document, line);
         return elements.map(e => {
             const item = new CompletionItem(e.name);
             item.detail = `HTTP ${ElementType[e.type]}`;
@@ -46,6 +51,11 @@ export class HttpCompletionItemProvider implements CompletionItemProvider {
                 if (inside.startsWith('$')) {
                     item.filterText = `${inside} ${inside.substring(1)}`;
                 }
+            }
+            // Choosing $faker opens the list of its paths straight away.
+            // (HttpElement drops the `$` of system variables from their name.)
+            if (e.type === ElementType.SystemVariable && `$${e.name}` === Constants.FakerVariableName) {
+                item.command = { title: '', command: 'editor.action.triggerSuggest' };
             }
             return item;
         });

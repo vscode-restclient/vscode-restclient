@@ -57,6 +57,8 @@ X-Api-Key: {{$secret API_KEY}}
 
 `{{$secret NOMBRE}}` lee el almacén de secretos cifrado del editor: el fichero nunca contiene el valor, así que se puede commitear entero. `{{$uuid}}`, `{{$isoTimestamp}}` y `{{$random.integer(1,10)}}` funcionan como en IntelliJ.
 
+`{{$faker internet.email}}` llama a cualquier método de [Faker](https://fakerjs.dev), con sus argumentos tras la ruta (`{{$faker string.alphanumeric 12}}`). Al escribir `{{$faker ` se completan los métodos que una línea `.http` puede llamar de verdad, cada uno con la descripción y los ejemplos de Faker; se dejan fuera los obsoletos, los que necesitan un objeto y los que devuelven un objeto o un array. Una fecha se envía en formato ISO (`2021-12-03T05:40:44.408Z`).
+
 ![El token de una respuesta usado en la petición siguiente](https://raw.githubusercontent.com/vscode-restclient/vscode-restclient/master/media/shots/02-chain.png)
 
 ### Ejecutar todas las peticiones de un fichero, en orden (+62), con comprobaciones escritas en el fichero (+59)
