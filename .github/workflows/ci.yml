@@ -63,3 +63,17 @@ jobs:
         with:
           name: vsix
           path: rest-client.vsix
+
+  # GitHub Pages builds docs/ only after the merge, so a broken front matter or
+  # a Liquid error would show up as a failed deployment on master. This builds
+  # it the same way Pages does, in the pull request.
+  site:
+    name: documentation site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/jekyll-build-pages@v1
+        with:
+          source: ./docs
+          destination: ./_site
