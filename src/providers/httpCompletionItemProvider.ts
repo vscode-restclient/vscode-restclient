@@ -2,10 +2,17 @@ import { CancellationToken, CompletionItem, CompletionItemKind, CompletionItemPr
 import { ElementType } from '../models/httpElement';
 import { HttpElementFactory } from '../utils/httpElementFactory';
 import { VariableUtility } from "../utils/variableUtility";
+import { directiveContext } from './directiveCompletion';
 
 export class HttpCompletionItemProvider implements CompletionItemProvider {
     public async provideCompletionItems(document: TextDocument, position: Position, token: CancellationToken): Promise<CompletionItem[] | undefined> {
         if (!!VariableUtility.getPartialRequestVariableReferencePathRange(document, position)) {
+            return undefined;
+        }
+        // Where a `# @` directive is being typed, only HttpDirectiveCompletionItemProvider
+        // has something to propose: headers, methods and snippets would mix into its list.
+        const line = document.lineAt(position).text;
+        if (directiveContext(line.substring(0, position.character), line.substring(position.character))) {
             return undefined;
         }
 

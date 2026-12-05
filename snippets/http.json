@@ -95,13 +95,6 @@
         ],
         "description": "Define Request Variable"
     },
-    "Request confirmation": {
-        "prefix": "note",
-        "body": [
-            "# @note"
-        ],
-        "description": "Add sending request confirmation"
-    },
     "Query request block": {
         "prefix": "query",
         "body": [

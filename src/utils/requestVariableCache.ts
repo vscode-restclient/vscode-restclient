@@ -39,6 +39,11 @@ export class RequestVariableCache {
         return this.cache.get(document)?.get(name) ?? this.byNameCache.get(name);
     }
 
+    /** Only the response sent from this document, not one of the same name elsewhere. */
+    public static getOwn(document: TextDocument, name: string): HttpResponse | undefined {
+        return this.cache.get(document)?.get(name);
+    }
+
     public static byName(name: string): HttpResponse | undefined {
         return this.byNameCache.get(name);
     }

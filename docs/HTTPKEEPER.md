@@ -80,6 +80,8 @@ In the editor, Send Request shows the verdict of each assertion under the respon
 
 A value of a response can be kept for the requests that follow, in this file or any other, with `# @set token = response.body.$.token` (the syntax of rest-client-next). It takes the place of the selected environment's value, belongs to that environment and lives in memory only; it works the same in the editor, the runner and the MCP server.
 
+In the editor, typing `# @` completes the directives the extension reads (`@name`, `@set`, `@assert`, `@timeout`, `@no-redirect`…). After `# @set`, it proposes the variable, from the environment and from the `{{names}}` the file uses, then the source: once the request has been sent under a `# @name`, the headers and the JSON paths of its last response, one level at a time; before that, the common headers (`location`, `etag`…).
+
 ### Streaming (+72)
 
 `text/event-stream` — how every AI API answers in 2026 — is painted in the response panel **as it arrives**. Cancel keeps what came in. `sse.count`, `sse.first` and `sse.last` can be asserted.
