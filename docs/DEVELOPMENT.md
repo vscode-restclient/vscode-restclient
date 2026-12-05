@@ -50,7 +50,7 @@ src/
   test/localServers.ts    HTTP/HTTPS/mTLS test servers shared by both suites
 webview/                  the response panel's JavaScript (not type-checked; see the contract below)
 scripts/                  audit, e2e tests, notices, l10n check, demo, triage of the original's PRs
-docs/                     this file, HTTPKEEPER.md (what the fork adds), triage results
+docs/                     the documentation site (Jekyll, built by Pages), this file, HTTPKEEPER.md, triage results
 npm/                      package.json of the npm package (just the runner)
 action.yml                the GitHub Action
 l10n/, package.nls*.json  English and Spanish strings
@@ -163,6 +163,14 @@ groups are:
   in the list of `README.md`, and that list names no setting that is gone.
   The texts of `package.nls*.json` name no setting or command that does not
   exist.
+- **The documentation site.** The theme is pinned to a version; every page
+  has a `title`; every `parent` names exactly one page (just-the-docs builds
+  the navigation from front matter, and a wrong `parent` silently drops the
+  page from it); every relative link between pages leads to a file, and none
+  starts with `/`, which would miss the `/vscode-restclient` prefix. The
+  `site` job of `ci.yml` builds the site the way Pages does, so a broken
+  front matter or a Liquid error fails the pull request instead of the
+  deployment.
 
 ### If you change X, the audit expects Y
 
@@ -180,6 +188,7 @@ groups are:
 | start a process in `test-cli.mjs` or `test-mcp.mjs` | `start` of `scripts/test-children.mjs`, not `spawn`: it must not be left running when the test fails |
 | invoke `vsce` or `ovsx` in a workflow | pin the version |
 | bump `@faker-js/faker` | `npm run generate:faker` and commit `src/utils/static/fakerPaths.json`, the `{{$faker ` completion list |
+| add a page to the site | a `title`, a `parent` that is the `title` of one page, links to other pages as relative paths to their `.md`; a file of `docs/` that is not a page goes in `exclude` of `docs/_config.yml` |
 | change a setting's default for the runner | `src/cli/minimalSettings.ts`, which deliberately reads nothing from disk |
 
 ## Tests
@@ -211,7 +220,11 @@ fix; the PR says which one.
 - `docs/HTTPKEEPER.md` (and `.es.md`) describe what the fork adds, with the
   votes behind each feature. Its figures are checked by the audit.
 - `docs/` is excluded from the package; it exists for the repository and the
-  GitHub Pages site.
+  GitHub Pages site. The site is Jekyll with the just-the-docs theme
+  (`docs/_config.yml`), built by Pages from `docs/` on `master`: English
+  pages at the root, a translation in `docs/<language>/` with the same tree.
+  To build it locally the way Pages does, run the image of
+  `actions/jekyll-build-pages` (no `Gemfile` is kept).
 - The `.http` syntax for what the fork adds, in short:
   - `import ./other.http` (bare or quoted path, relative to the file): the
     file's `@variables` and named requests become available.

@@ -498,5 +498,44 @@ const strangers = ['package.nls.json', 'package.nls.es.json'].flatMap((file) =>
     [...String(text).matchAll(/`#?(rest-client\.[\w.-]+)#?`/g)].filter((m) => !known.includes(m[1])).map((m) => `${m[1]} in ${key} of ${file}`)));
 ok('the texts of the manifest name no setting or command that does not exist', strangers.length === 0, strangers.join(', '));
 
+section('the documentation site');
+// GitHub Pages builds docs/ only after the merge, so a mistake there shows up
+// as a failed deployment on master. The CI builds the site; these checks catch
+// what a build does not: a broken link or a page lost from the navigation
+// still builds.
+const siteConfig = read('docs/_config.yml');
+// Unpinned, the site changes whenever the theme does, with no commit of ours
+// to point at.
+ok('the theme is pinned to a version', /^remote_theme:\s*just-the-docs\/just-the-docs@v\d+\.\d+\.\d+\s*$/m.test(siteConfig));
+const excluded = (siteConfig.match(/^exclude:\n((?:\s+-.*\n?)*)/m)?.[1] ?? '')
+  .split('\n').map((l) => l.replace(/#.*/, '').replace(/^\s*-\s*/, '').trim()).filter(Boolean);
+const sitePages = fs.readdirSync('docs', { recursive: true })
+  .map((f) => f.split(path.sep).join('/'))
+  .filter((f) => f.endsWith('.md') && !f.split('/').some((part) => part.startsWith('_')) && !excluded.includes(f))
+  .map((f) => {
+    const text = read(path.join('docs', f));
+    const front = text.match(/^---\n([\s\S]*?)\n---/)?.[1] ?? '';
+    const field = (name) => front.match(new RegExp(`^${name}:\\s*(.+?)\\s*$`, 'm'))?.[1].replace(/^(['"])(.*)\1$/, '$2');
+    return { file: f, text, title: field('title'), parent: field('parent'), grandParent: field('grand_parent') };
+  });
+// just-the-docs has no list of pages to compare with: it builds the navigation
+// from each page's front matter, and a `parent` that names no page, or names
+// two, silently drops the page from the navigation.
+ok('every page of the site has a title', sitePages.every((p) => p.title), sitePages.filter((p) => !p.title).map((p) => p.file).join(', '));
+const lostPages = sitePages.filter((p) => p.parent).filter((p) =>
+  sitePages.filter((q) => q.title === p.parent && (!p.grandParent || q.parent === p.grandParent)).length !== 1);
+ok('every parent in the navigation names exactly one page', lostPages.length === 0, lostPages.map((p) => `${p.file} → ${p.parent}`).join(', '));
+// Links between pages are written to the .md file, which jekyll-relative-links
+// turns into the page's URL; one to a file that is gone builds fine and 404s.
+// A link from the root (`/guide/`) misses the /vscode-restclient prefix the
+// site is served under, so it counts as broken too.
+const brokenLinks = sitePages.flatMap((p) =>
+  [...p.text.replace(/^```[\s\S]*?^```/gm, '').matchAll(/\]\(([^)\s]+)\)/g)]
+    .map((m) => m[1].split('#')[0])
+    .filter((target) => target && !/^[a-z][\w+.-]*:/i.test(target))
+    .filter((target) => target.startsWith('/') || !fs.existsSync(path.join('docs', path.dirname(p.file), target)))
+    .map((target) => `${p.file} → ${target}`));
+ok('every relative link between pages leads to a file', brokenLinks.length === 0, brokenLinks.join(', '));
+
 console.log(`\n===== ${failures} failures`);
 process.exit(failures ? 1 : 0);
