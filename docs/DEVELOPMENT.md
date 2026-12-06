@@ -168,7 +168,8 @@ groups are:
   Pages serve `docs/` as plain files without running Jekyll (the CI build
   does not see it). The theme is pinned to a version; no page shows `{{…}}`
   outside `{% raw %}`, since Jekyll 3 reads pages as Liquid and empties it
-  without an error; every page
+  without an error; every command of `package.json` has its row on
+  `docs/guide/commands.md`, and that page names no other; every page
   has a `title`; every `parent` names exactly one page (just-the-docs builds
   the navigation from front matter, and a wrong `parent` silently drops the
   page from it); every relative link between pages leads to a file the site
@@ -188,7 +189,7 @@ groups are:
 | You | Then |
 | --- | --- |
 | add or bump a production dependency | `node scripts/generate-notices.mjs` and commit `THIRD-PARTY-NOTICES.txt` |
-| add, rename or remove a command | `package.json`, both `package.nls*.json`, `commandIds.test.ts`, and the count in the audit |
+| add, rename or remove a command | `package.json`, both `package.nls*.json`, `commandIds.test.ts`, the count in the audit, and its row in `docs/guide/commands.md` |
 | add, rename or remove a setting | its line in the settings list of `README.md`, and the descriptions in `package.nls*.json` that name it |
 | add a test | nothing in the docs: after every push to `master`, the `test-counts` job of `release-please.yml` counts the tests there and writes the numbers on the release PR |
 | remove tests | `npm run test-counts` if the docs now promise more than exist |

@@ -531,6 +531,13 @@ ok('every page of the site has a title', sitePages.every((p) => p.title), sitePa
 const lostPages = sitePages.filter((p) => p.parent).filter((p) =>
   sitePages.filter((q) => q.title === p.parent && (!p.grandParent || q.parent === p.grandParent)).length !== 1);
 ok('every parent in the navigation names exactly one page', lostPages.length === 0, lostPages.map((p) => `${p.file} → ${p.parent}`).join(', '));
+// Every command has its row on the commands page, written with its id, so a
+// command that is added, renamed or removed shows up here.
+const commandsPage = read('docs/guide/commands.md');
+const commandIds = pkg.contributes.commands.map((c) => c.command);
+const undocumented = commandIds.filter((c) => !commandsPage.includes(`(\`${c}\`)`));
+const strayCommands = [...commandsPage.matchAll(/\(`(rest-client\.[\w.-]+)`\)/g)].map((m) => m[1]).filter((c) => !commandIds.includes(c));
+ok('every command has its row on the commands page, and no other', undocumented.length === 0 && strayCommands.length === 0, [...undocumented, ...strayCommands.map((c) => `${c} does not exist`)].join(', '));
 // Pages builds with Jekyll 3, which reads every page as Liquid: `{{host}}` is
 // a Liquid variable that does not exist and comes out empty, with no error,
 // and `{{$guid}}` only a warning. A page that shows `{{…}}` or `{%…%}` keeps
