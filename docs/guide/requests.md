@@ -3,6 +3,7 @@ title: Writing requests
 parent: User guide
 nav_order: 1
 ---
+{% raw %}
 
 # Writing requests
 
@@ -236,3 +237,28 @@ We add the capability to directly run [curl request](https://curl.haxx.se/) in R
 - -b, --cookie(no cookie jar file support)
 - -u, --user(Basic auth support only)
 - -d, --data, --data-ascii,--data-binary, --data-raw
+
+## Import and run
+
+Files import each other and run each other's requests. A request's response is available in every file that imports it.
+
+```http
+import ./lib/auth.http
+
+run #login
+
+###
+GET {{host}}/invoices
+Authorization: Bearer {{login.response.body.$.token}}
+X-Api-Key: {{$secret API_KEY}}
+```
+
+## Streaming and WebSocket
+
+`text/event-stream` — how every AI API answers in 2026 — is painted in the response panel **as it arrives**. Cancel keeps what came in. `sse.count`, `sse.first` and `sse.last` can be asserted.
+
+![An SSE response growing event by event](https://raw.githubusercontent.com/vscode-restclient/vscode-restclient/master/media/shots/05-stream.png)
+
+`WEBSOCKET wss://host/socket` with the JetBrains syntax: messages in the body separated by `===`, `# @timeout 3000` to say how long to listen, and a transcript (`>>` sent, `<<` received) as the response.
+
+{% endraw %}

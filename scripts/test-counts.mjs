@@ -37,6 +37,7 @@ export const FILES = {
   'README.md': ['total', 'unit', 'integration'],
   'docs/HTTPKEEPER.md': ['total', 'unit', 'integration'],
   'docs/HTTPKEEPER.es.md': ['total', 'unit', 'integration'],
+  'docs/about.md': ['total', 'unit', 'integration'],
   'docs/DEVELOPMENT.md': ['unit', 'integration'],
 };
 

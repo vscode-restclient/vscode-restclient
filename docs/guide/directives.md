@@ -40,4 +40,23 @@ Authorization: Bearer {{token}}
 
 A captured value takes the place of the selected environment's value for the rest of the session, and a file's `@name = …` still wins over it. It belongs to the environment the request was sent with (its name and the `http-client.env.json` that defines it), so a token taken against `dev` is never sent to `prod`, and it lives in memory only: an editor window, one run of the terminal runner, an MCP server process. The captured values are not saved anywhere; like any other variable, they appear in the history of the requests that use them. When the source finds nothing, the variable keeps its previous value: the editor says so, and the runner marks that request as failed.
 
+## Assertions
+
+```http
+# @name login
+POST {{host}}/auth
+Content-Type: application/json
+
+{"user": "ana"}
+
+# @assert status == 200
+# @assert body.$.token exists
+# @assert header.content-type contains json
+# @assert time < 2000
+```
+
+Assertions are `@` comments, so any other tool that reads the format just ignores them.
+
+In the editor, Send Request shows the verdict of each assertion under the response, and the status bar counts them. Running the whole file in order is the runner's job (see below): `restclient api.http` runs it and reports every assertion.
+
 {% endraw %}

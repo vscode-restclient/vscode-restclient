@@ -152,7 +152,8 @@ groups are:
   have a time limit, 5 minutes unless one sets its own: past it the audit
   stops waiting and counts a failure.
 - **Promises are counted, not believed.** The number of tests in `README.md`,
-  `docs/HTTPKEEPER.md`, `docs/HTTPKEEPER.es.md` and this file must never
+  `docs/HTTPKEEPER.md`, `docs/HTTPKEEPER.es.md`, `docs/about.md` and this
+  file must never
   exceed the `it(` calls that exist (a floor: a PR that adds tests leaves the
   docs alone, the release PR brings them to the exact count, see below). Each
   number is wrapped in `<!-- tests:total -->`, `<!-- tests:unit -->` or

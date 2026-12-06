@@ -54,6 +54,14 @@ Content-Type: {{contentType}}
 
 ```
 
+A comment right above a file variable describes it: hovering `{{token}}`, or picking it in the completion list, shows the text next to the value. A blank line, another variable, a `###` separator or a directive (`# @name`…) ends it, and the value itself is read as before.
+
+```http
+# Token from the admin console, valid 24 hours
+@token = abc123
+```
+A file variable can be written in double or single quotes, which are not part of its value: `@pad = "  x  "` keeps its spaces, `@empty = ""` is empty, and `\"` inside double quotes is a quote. The editor and the runner read it the same way.
+
 ### Prompt Variables
 
 With prompt variables, user can input the variables to be used when sending a request. This gives a flexibility to change most dynamic variables without having to change the `http` file. User can specify more than one prompt variables. The definition syntax of prompt variables is like a single-line comment by adding the syntax before the desired request url with the following syntax **`// @prompt {var1}`** or **`# @prompt {var1}`**. A variable description is also assignable using **`// @prompt {var1} {description}`** or **`# @prompt {var1} {description}`** which will prompt an input popup with a desired description message.
@@ -135,6 +143,8 @@ Accept: application/xml
 GET {{baseUrl}}/comments/{{commentId}}/replies/{{getReplies.response.body.//reply[1]/@id}}
 
 ```
+
+![The token from one response used in the next request](https://raw.githubusercontent.com/vscode-restclient/vscode-restclient/master/media/shots/02-chain.png)
 
 ## System Variables
 
@@ -239,5 +249,9 @@ Date: {{$datetime rfc1123}}
     "local_custom_date": "{{$localDatetime 'YYYY-MM-DD'}}"
 }
 ```
+
+`{{$secret NAME}}` reads the editor's encrypted secret storage — the file never contains the value, so it can be committed whole. `{{$uuid}}`, `{{$isoTimestamp}}` and `{{$random.integer(1,10)}}` work as in IntelliJ.
+
+`{{$faker internet.email}}` calls any [Faker](https://fakerjs.dev) method, with its arguments after the path (`{{$faker string.alphanumeric 12}}`). Typing `{{$faker ` completes the methods a `.http` line can actually call, each with Faker's description and examples; deprecated ones and those needing an object or returning an object or an array are left out. A date is sent in ISO form (`2021-12-03T05:40:44.408Z`).
 
 {% endraw %}
