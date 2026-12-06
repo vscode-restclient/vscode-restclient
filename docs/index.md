@@ -37,7 +37,7 @@ Each part of this file has a name, used throughout this site:
 | Line | What it is | Its name |
 |---|---|---|
 | `@host = https://httpbin.org` | a value for the whole file, used as `{{host}}` | [file variable](#file-variable) |
-| `### Create a comment` | starts a new request; its text names the request in the outline | [delimiter](#delimiter) |
+| `### Create a comment` | starts a new request; its text names the request in the outline, unless the request has a `# @title` or a `# @name` (here, `create`) | [delimiter](#delimiter) |
 | `# @name create` | a line that tells the extension something about the request | [directive](#directive) |
 | `POST {{host}}/post HTTP/1.1` | the method, the URL and, optionally, the HTTP version | [request line](#request-line) |
 | `Content-Type: application/json` | one header per line, up to the first blank line | [headers](#headers) |
@@ -54,7 +54,7 @@ Request block
 : One request and the lines that belong to it, between two delimiters. Send Request sends the block the cursor is in. See [Select Request Text](guide/requests.md#select-request-text).
 
 <span id="delimiter"></span>Delimiter
-: A line of three or more `#` (`###`) that separates two request blocks. Text after it (`### Create a comment`) is not sent: it names the request in the outline. See [Navigate to Symbols](guide/editor.md#navigate-to-symbols-in-request-file).
+: A line of three or more `#` (`###`) that separates two request blocks. Text after it (`### Read it back`) is not sent: it names the request in the outline, unless the request has a `# @title` or a `# @name`, which win over it. See [Navigate to Symbols](guide/editor.md#navigate-to-symbols-in-request-file).
 
 <span id="request-line"></span>Request line
 : The first line of a request: method, URL, HTTP version. Without a method, the request is a `GET`. See [Request Line](guide/requests.md#request-line).
@@ -69,7 +69,7 @@ Comment
 : A line that starts with `#` or `//`. It is not sent.
 
 <span id="directive"></span>Directive
-: A comment of the form `# @name value` in a request block. Most go above the request line; `@assert` lines can go anywhere in the block: `@name`, `@title`, `@note`, `@no-redirect`, `@set`, `@assert`, `@prompt`… See [Directives](guide/directives.md).
+: A comment of the form `# @name value` in a request block that tells the extension something about the request. `@name`, `@title`, `@note`, `@no-redirect` and `@prompt` go above the request line; `@set` and `@assert` are read anywhere in the block. See [Directives](guide/directives.md).
 
 <span id="file-variable"></span>File variable
 : `@name = value` on a line of its own, usable as `{{name}}` in every request of the file. See [File Variables](guide/variables.md#file-variables).
