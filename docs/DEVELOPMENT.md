@@ -152,7 +152,7 @@ groups are:
   have a time limit, 5 minutes unless one sets its own: past it the audit
   stops waiting and counts a failure.
 - **Promises are counted, not believed.** The number of tests in `README.md`,
-  `docs/about.md` and this file must never
+  `README.es.md`, `docs/about.md` and this file must never
   exceed the `it(` calls that exist (a floor: a PR that adds tests leaves the
   docs alone, the release PR brings them to the exact count, see below). Each
   number is wrapped in `<!-- tests:total -->`, `<!-- tests:unit -->` or
@@ -225,9 +225,13 @@ fix; the PR says which one.
 
 ## Documentation
 
-- `README.md` is the original REST Client reference, kept whole so eight years
-  of links and answers keep working, plus what the fork adds at the top. The
-  audit checks that it names and links the original.
+- `README.md` is the front page, shown by the Marketplace and in VS Code: a
+  quick start, what is new since 0.25.1, migrating, credit. Its links are
+  absolute, since the Marketplace renders it. It links Huachao Mao's original
+  README, which describes 0.25.1 and keeps the old anchors; the audit checks
+  that it names and links the original. `README.es.md` is its Spanish
+  version (left out of the package: the Marketplace renders only
+  `README.md`); the two link each other.
 - `docs/HTTPKEEPER.md` (and `.es.md`) only say where their content went:
   the CHANGELOG, published READMEs and issues link to them. Why the fork
   exists, its figures and the votes are on `docs/about.md`, whose figures

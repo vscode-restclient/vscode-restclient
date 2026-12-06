@@ -478,8 +478,8 @@ for (const file of Object.keys(FILES)) {
         : `there are ${tests.total} (${tests.unit} + ${tests.integration})`);
 }
 ok('the unit tests that run are the ones written', Number(nUnit) === tests.unit, `${nUnit} running`);
-ok('promises 400 packages', read('docs/about.md').includes('400') && readme.includes('400'));
-ok('promises zero telemetry', read('docs/about.md').toLowerCase().includes('none') && readme.toLowerCase().includes('telemetry removed'));
+ok('promises 400 packages', read('docs/about.md').includes('400') && readme.includes('400') && read('README.es.md').includes('400'));
+ok('promises zero telemetry', read('docs/about.md').toLowerCase().includes('none') && readme.toLowerCase().includes('telemetry removed') && read('README.es.md').toLowerCase().includes('telemetría eliminada'));
 // The settings page of the site is the reference: a setting that only the
 // Settings editor knows about is one nobody finds, and one the page still
 // lists after it is gone is one nobody can set.
