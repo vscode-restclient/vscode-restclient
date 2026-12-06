@@ -461,7 +461,9 @@ section('a header is found whatever its spelling');
 // or sent with, and servers do not agree on one. `headers['Content-Type']`
 // finds nothing in a response that says `content-type`: HTML Preview and Raw
 // were not offered for those (#108). The editor's side reads a header through
-// getHeader, or through `contentType`, which do not care.
+// getHeader, or through `contentType`, which do not care. The pattern is
+// `headers[` and a quote, reading or setting; a header reached another way
+// (`responseHeaders['Name']`, `headers.Name`) is not seen.
 {
   const literal = /\bheaders\s*(?:\?\.)?\[\s*['"`]/;
   const byName = ['src/views', 'src/controllers', 'src/providers', 'src/models']
