@@ -16,7 +16,7 @@ Instala la extensión (`F1`, `ext install` y busca `rest-client`). Las peticione
 GET https://httpbin.org/get
 ```
 
-Pulsa **Send Request** encima de la línea (o `Ctrl+Alt+R`, `Cmd+Alt+R` en macOS): la respuesta se abre al lado del fichero, con su estado, sus cabeceras y su cuerpo.
+Pulsa **Enviar la petición** (**Send Request** con VS Code en inglés) encima de la línea (o `Ctrl+Alt+R`, `Cmd+Alt+R` en macOS): la respuesta se abre al lado del fichero, con su estado, sus cabeceras y su cuerpo.
 
 Un fichero admite tantas peticiones como quieras, separadas por `###`, y comparten valores con variables:
 
@@ -33,7 +33,7 @@ Content-Type: application/json
 {"name": "sample"}
 ```
 
-Cada petición se envía por separado, desde su propio enlace **Send Request**. La [guía de uso](https://vscode-restclient.github.io/vscode-restclient/guide/) describe cada parte del fichero (en inglés hasta su traducción): [escribir peticiones](https://vscode-restclient.github.io/vscode-restclient/guide/requests.html), [variables](https://vscode-restclient.github.io/vscode-restclient/guide/variables.html), [entornos](https://vscode-restclient.github.io/vscode-restclient/guide/environments.html), [directivas](https://vscode-restclient.github.io/vscode-restclient/guide/directives.html).
+Cada petición se envía por separado, desde su propio enlace **Enviar la petición**. La [guía de uso](https://vscode-restclient.github.io/vscode-restclient/guide/) describe cada parte del fichero (en inglés hasta su traducción): [escribir peticiones](https://vscode-restclient.github.io/vscode-restclient/guide/requests.html), [variables](https://vscode-restclient.github.io/vscode-restclient/guide/variables.html), [entornos](https://vscode-restclient.github.io/vscode-restclient/guide/environments.html), [directivas](https://vscode-restclient.github.io/vscode-restclient/guide/directives.html).
 
 ## Lo nuevo desde la 0.25.1
 
@@ -42,7 +42,7 @@ Todos los detalles en el [CHANGELOG](https://github.com/vscode-restclient/vscode
 - **Datos de prueba**: `{{$faker internet.email}}`, cualquier módulo de [Faker](https://fakerjs.dev), cargado solo cuando se usa, con la misma sintaxis que rest-client-next.
 - **Una batería de pruebas** (<!-- tests:total -->195<!-- /tests --> pruebas: <!-- tests:unit -->126<!-- /tests --> unitarias y <!-- tests:integration -->69<!-- /tests --> de integración, dentro de un VS Code de verdad), **0 vulnerabilidades** en las dependencias de producción (de 75), **400 paquetes** (de 1.487), **telemetría eliminada**.
 - **Fallos arreglados**: la respuesta que no aparecía en Cursor, una petición reenviada con las cabeceras manipuladas, un JSONPath con varios resultados que devolvía solo el primero, las variables de petición con XPath.
-- **Un ejecutor de terminal** para la CI (`npx @vscode-restclient/cli api.http`, `--junit`, GitHub Action) que **ejecuta un fichero entero en orden**, con las peticiones posteriores usando las respuestas anteriores, y comprueba **aserciones escritas en el fichero** (`# @assert status == 200`). En el editor, Send Request muestra el veredicto de las aserciones bajo la respuesta.
+- **Un ejecutor de terminal** para la CI (`npx @vscode-restclient/cli api.http`, `--junit`, GitHub Action) que **ejecuta un fichero entero en orden**, con las peticiones posteriores usando las respuestas anteriores, y comprueba **aserciones escritas en el fichero** (`# @assert status == 200`). En el editor, Enviar la petición muestra el veredicto de las aserciones bajo la respuesta.
 - **`# @set token = response.body.$.token`**: un valor tomado de una respuesta y guardado para las peticiones siguientes, en este fichero o en cualquier otro, igual en el editor, el ejecutor de terminal y el servidor MCP. Misma sintaxis que rest-client-next; pertenece al entorno seleccionado cuando se envió y vive solo en memoria.
 - **El formato de JetBrains, completo**: `http-client.env.json` / `http-client.private.env.json`, `import ./otro.http`, `run #nombre`, variables de petición entre ficheros, `{{$secret NOMBRE}}`, `{{$uuid}}`, `{{$isoTimestamp}}`, `{{$random.integer(min,max)}}`.
 - **Streaming**: `text/event-stream` pintado a medida que llega; peticiones `WEBSOCKET`.
@@ -70,7 +70,7 @@ GET https://api.example.com/invoices
 Authorization: Bearer {{token}}
 ```
 
-**Probar una API en la CI.** Las líneas `# @assert` las comprueba Send Request en el editor y el [ejecutor de terminal](https://vscode-restclient.github.io/vscode-restclient/tools/runner.html), que ejecuta un fichero entero en orden y sale con 1 cuando falla una aserción:
+**Probar una API en la CI.** Las líneas `# @assert` las comprueba Enviar la petición en el editor y el [ejecutor de terminal](https://vscode-restclient.github.io/vscode-restclient/tools/runner.html), que ejecuta un fichero entero en orden y sale con 1 cuando falla una aserción:
 
 ```http
 GET https://api.example.com/health
@@ -109,10 +109,6 @@ Del formato de JetBrains faltan todavía `run #nombre (@var = valor)` con variab
 
 Todo el comportamiento bien resuelto que hay aquí dentro es obra de Huachao Mao, y sigue bajo MIT. Los cambios se le ofrecen de vuelta. Si el original vuelve a la vida, mejor para todos.
 
-## Agradecimientos
-
-A todas las personas que [han contribuido](https://github.com/Huachao/vscode-restclient/graphs/contributors) ❤️
-
 ## Licencia
 
 [Licencia MIT](https://github.com/vscode-restclient/vscode-restclient/blob/master/LICENSE)
@@ -120,6 +116,10 @@ A todas las personas que [han contribuido](https://github.com/Huachao/vscode-res
 ## Registro de cambios
 
 El [CHANGELOG](https://github.com/vscode-restclient/vscode-restclient/blob/master/CHANGELOG.md), en inglés.
+
+## Agradecimientos
+
+A todas las personas que [han contribuido](https://github.com/Huachao/vscode-restclient/graphs/contributors) ❤️
 
 ## Opiniones
 
