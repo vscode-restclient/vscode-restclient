@@ -423,9 +423,14 @@ ok('the npm package is just the runner', npmPkg.bin?.restclient === 'cli.js' && 
   //
   // `node-version` is read when it is a version, an inline list, or
   // `${{ matrix.<key> }}` with `<key>: [...]` on one line. Anything else (a
-  // list written as a block, `include:`, `lts/*`) is not guessed: the check
-  // fails and says what it could not read. Every `node-version` of ci.yml
-  // counts as tested, whatever its job does.
+  // list written as a block, `lts/*`) is not guessed: the check fails and says
+  // what it could not read. So does a matrix in a file that has an `include:`
+  // or an `exclude:` anywhere, also in another job: it is not worked out
+  // which matrix they change. Every `node-version` of ci.yml counts as
+  // tested, whatever its job does.
+  //
+  // Only the major is compared. `>=22` promises every 22, from 22.0, and CI
+  // runs whichever 22 is current that day: the minor is not checked here.
   const nodesOf = (file) => {
     const text = read(file).split('\n').map((l) => l.replace(/(^|\s)#.*$/, '')).join('\n');
     const unreadable = [];
