@@ -50,7 +50,7 @@ src/
   test/localServers.ts    HTTP/HTTPS/mTLS test servers shared by both suites
 webview/                  the response panel's JavaScript (not type-checked; see the contract below)
 scripts/                  audit, e2e tests, notices, l10n check, demo, triage of the original's PRs
-docs/                     the documentation site (Jekyll, built by Pages), this file, HTTPKEEPER.md, triage results
+docs/                     the documentation site (Jekyll, built by Pages), this file, triage results
 npm/                      package.json of the npm package (just the runner)
 action.yml                the GitHub Action
 l10n/, package.nls*.json  English and Spanish strings
@@ -152,8 +152,7 @@ groups are:
   have a time limit, 5 minutes unless one sets its own: past it the audit
   stops waiting and counts a failure.
 - **Promises are counted, not believed.** The number of tests in `README.md`,
-  `docs/HTTPKEEPER.md`, `docs/HTTPKEEPER.es.md`, `docs/about.md` and this
-  file must never
+  `docs/about.md` and this file must never
   exceed the `it(` calls that exist (a floor: a PR that adds tests leaves the
   docs alone, the release PR brings them to the exact count, see below). Each
   number is wrapped in `<!-- tests:total -->`, `<!-- tests:unit -->` or
@@ -161,7 +160,7 @@ groups are:
   it can be reworded freely; `FILES` in `scripts/test-counts.mjs` lists the
   documents and the numbers each one states. "400 packages" and "no
   telemetry" must still be stated. Every setting of the manifest has its line
-  in the list of `README.md`, and that list names no setting that is gone.
+  on `docs/guide/settings.md`, and that page names no setting that is gone.
   The texts of `package.nls*.json` name no setting or command that does not
   exist.
 - **The documentation site.** There is no `docs/.nojekyll`, which would make
@@ -190,7 +189,7 @@ groups are:
 | --- | --- |
 | add or bump a production dependency | `node scripts/generate-notices.mjs` and commit `THIRD-PARTY-NOTICES.txt` |
 | add, rename or remove a command | `package.json`, both `package.nls*.json`, `commandIds.test.ts`, the count in the audit, and its row in `docs/guide/commands.md` |
-| add, rename or remove a setting | its line in the settings list of `README.md`, and the descriptions in `package.nls*.json` that name it |
+| add, rename or remove a setting | its line in `docs/guide/settings.md`, and the descriptions in `package.nls*.json` that name it |
 | add a test | nothing in the docs: after every push to `master`, the `test-counts` job of `release-please.yml` counts the tests there and writes the numbers on the release PR |
 | remove tests | `npm run test-counts` if the docs now promise more than exist |
 | add a `postMessage` between the extension and the webview | a line in `CONTRACT` in `scripts/audit.mjs` |
@@ -229,8 +228,10 @@ fix; the PR says which one.
 - `README.md` is the original REST Client reference, kept whole so eight years
   of links and answers keep working, plus what the fork adds at the top. The
   audit checks that it names and links the original.
-- `docs/HTTPKEEPER.md` (and `.es.md`) describe what the fork adds, with the
-  votes behind each feature. Its figures are checked by the audit.
+- `docs/HTTPKEEPER.md` (and `.es.md`) only say where their content went:
+  the CHANGELOG, published READMEs and issues link to them. Why the fork
+  exists, its figures and the votes are on `docs/about.md`, whose figures
+  are checked by the audit.
 - `docs/` is excluded from the package; it exists for the repository and the
   GitHub Pages site. The site is Jekyll with the just-the-docs theme
   (`docs/_config.yml`), built by Pages from `docs/` on `master`: English
