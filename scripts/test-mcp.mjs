@@ -1,16 +1,19 @@
 // End-to-end test of the MCP server: starts `restclient mcp` with a root,
 // talks to it over stdio the way an agent would and checks the answers.
-import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { start } from './test-children.mjs';
 
 const RUNNER = process.env.CLI_PATH ?? 'dist-cli/cli/index.js';
 const SERVER = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), 'test-server.cjs');
 const BR = String.fromCharCode(10);
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mcp-test-'));
-const serverProcess = spawn(process.execPath, [SERVER, '127.0.0.1'], { stdio: ['ignore', 'pipe', 'inherit'] });
+// Removed however the test ends. A leftover in the temp folder is not worth an
+// exit code, so a folder that will not go is left there.
+process.on('exit', () => { try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 }); } catch { /* left behind */ } });
+const serverProcess = start(process.execPath, [SERVER, '127.0.0.1'], { stdio: ['ignore', 'pipe', 'inherit'] });
 const serverPort = await new Promise((res, rej) => {
   serverProcess.stdout.once('data', d => res(JSON.parse(d.toString()).port));
   setTimeout(() => rej(new Error('the server did not start')), 8000);
@@ -24,7 +27,7 @@ fs.writeFileSync(path.join(tmp, 'api.http'), [
 ].join(BR));
 fs.writeFileSync(path.join(os.tmpdir(), 'fuera-de-raiz.http'), 'GET http://127.0.0.1/no');
 
-const mcp = spawn(process.execPath, [RUNNER, 'mcp', '--root', tmp], { stdio: ['pipe', 'pipe', 'pipe'] });
+const mcp = start(process.execPath, [RUNNER, 'mcp', '--root', tmp], { stdio: ['pipe', 'pipe', 'pipe'] });
 let buffer = '';
 const pending = new Map();
 mcp.stdout.on('data', d => {
@@ -40,13 +43,19 @@ mcp.stdout.on('data', d => {
 });
 let errors = '';
 mcp.stderr.on('data', d => errors += d);
+// Once the server has ended no answer is coming. Say so at once, with what it
+// wrote, instead of "no answer" after each call's wait: a runner that was not
+// built ends here with Node's "Cannot find module".
+const mcpEnded = new Promise((_, rej) => mcp.once('close', (code, signal) => rej(new Error(`the MCP server ended (${signal ?? `code ${code}`})${errors.trim() ? `: ${errors.trim()}` : ''}`))));
+mcpEnded.catch(() => {});
+mcp.stdin.on('error', () => {}); // writing to a server that has ended: `mcpEnded` tells it better
 let nextId = 1;
-const call = (method, params) => new Promise((res, rej) => {
+const call = (method, params) => Promise.race([mcpEnded, new Promise((res, rej) => {
   const id = nextId++;
   pending.set(id, res);
   mcp.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + BR);
   setTimeout(() => { if (pending.has(id)) { pending.delete(id); rej(new Error(`no answer to ${method}`)); } }, 15000);
-});
+})]);
 const notify = (method) => mcp.stdin.write(JSON.stringify({ jsonrpc: '2.0', method }) + BR);
 const tool = async (name, args) => {
   const r = await call('tools/call', { name, arguments: args });
@@ -89,8 +98,5 @@ ok('an unknown tool gives -32602', badTool.error?.code === -32602);
 ok('the server wrote nothing to stderr', errors.trim() === '', errors.slice(0, 120));
 ok('the root is unchanged: the server does not write to disk', fs.readdirSync(tmp).sort().join(',') === 'api.http,http-client.env.json');
 
-mcp.kill();
-serverProcess.kill();
-fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`${BR}===== ${failures} failures`);
 process.exit(failures ? 1 : 0);
