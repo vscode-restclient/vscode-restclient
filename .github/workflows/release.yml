@@ -83,8 +83,10 @@ jobs:
       # The audit keeps the two copies equal. For OIDC this workflow has to be a
       # trusted publisher of its own on npmjs.com, next to `release-please.yml`
       # (a package takes several). Register `release.yml` right before the
-      # first release it makes: a new trusted publisher expires unless its
-      # first publish succeeds within two days, and after that publish it stays.
+      # first release it publishes to npm: a new trusted publisher expires
+      # unless its first publish succeeds within two days, and after that
+      # publish it stays. A run that finds the version already on npm publishes
+      # nothing, so it does not count.
       - name: npm (skipped if this version is already there)
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

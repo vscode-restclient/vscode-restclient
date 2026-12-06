@@ -204,7 +204,8 @@ jobs:
       # A new trusted publisher expires unless its first publish succeeds within
       # two days of being created; after that publish it stays
       # (docs.npmjs.com/trusted-publishers). So it is created right before the
-      # first release that uses it.
+      # first release that uses it, and the attestation described below is
+      # what says that release did publish through it.
       #
       # NPM_TOKEN: handed over when the secret exists, for as long as it does.
       #
