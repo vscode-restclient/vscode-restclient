@@ -201,6 +201,10 @@ jobs:
       # ships npm 10.x, hence the upgrade. npm has announced that publishing
       # directly with a granular token ends in January 2027
       # (docs.npmjs.com/about-access-tokens), so this is the way that stays.
+      # A new trusted publisher expires unless its first publish succeeds within
+      # two days of being created; after that publish it stays
+      # (docs.npmjs.com/trusted-publishers). So it is created right before the
+      # first release that uses it.
       #
       # NPM_TOKEN: handed over when the secret exists, for as long as it does.
       #

@@ -80,11 +80,11 @@ jobs:
           fi
       # Same step as in release-please.yml, which explains it: trusted publishing
       # (OIDC) first, NPM_TOKEN while the secret exists, a failure with neither.
-      # The audit keeps the two copies equal. One thing is different here:
-      # npmjs.com drops a trusted publisher that has not published within two
-      # days of being created, and this workflow is the fallback, so it rarely
-      # runs. Without NPM_TOKEN, register `release.yml` as a publisher right
-      # before pushing the tag.
+      # The audit keeps the two copies equal. For OIDC this workflow has to be a
+      # trusted publisher of its own on npmjs.com, next to `release-please.yml`
+      # (a package takes several). Register `release.yml` right before the
+      # first release it makes: a new trusted publisher expires unless its
+      # first publish succeeds within two days, and after that publish it stays.
       - name: npm (skipped if this version is already there)
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

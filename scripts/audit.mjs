@@ -396,10 +396,13 @@ ok('the release workflow attaches the standalone runner', read('.github/workflow
 // skipped npm, in green, when there was no NPM_TOKEN, which is the state
 // trusted publishing leads to (#101). So the two copies are the same step,
 // word for word; it has a `npm publish` that takes no token file; nothing in
-// it ends early, and it is neither conditional nor allowed to fail; and the
-// job it belongs to may ask for the identity trusted publishing needs. It
-// reads text, not shell: it catches the step being skipped the ways it has
-// been, not every way a script can be made to do nothing.
+// it ends in green before publishing, and it is neither conditional nor
+// allowed to fail; and the job it belongs to may ask for the identity trusted
+// publishing needs. An `exit` is taken only with a code written out and other
+// than zero (`exit 1`), which fails the job; `exit 0`, a bare `exit` and
+// `exit $code` are refused. It reads text, not shell: it catches the step
+// being skipped the ways it has been, not every way a script can be made to
+// do nothing.
 {
   const npmStep = (file) => {
     const lines = read(file).split('\n');
@@ -424,7 +427,7 @@ ok('the release workflow attaches the standalone runner', read('.github/workflow
     : first.text !== second.text ? 'the two copies differ'
     : /^(if|continue-on-error):/m.test(first.text) ? 'the step is conditional or allowed to fail'
     : !first.text.split('\n').some((l) => /\bnpm publish\b/.test(l) && !l.includes('--userconfig')) ? 'no `npm publish` without a token file'
-    : /\bexit\b/.test(first.text) ? 'the step can end before publishing'
+    : /\bexit\b(?!\s+[1-9]\d*\b)/.test(first.text) ? 'the step can end in green before publishing: an `exit` that is not `exit <a code other than 0>`'
     : files.filter((f, i) => ![first, second][i].identity).map((f) => `the job of ${f} is not granted id-token: write`).join(', ');
   ok('both release workflows publish to npm with the same step, and it does not need a token', !problem, problem);
 }
