@@ -478,17 +478,17 @@ for (const file of Object.keys(FILES)) {
         : `there are ${tests.total} (${tests.unit} + ${tests.integration})`);
 }
 ok('the unit tests that run are the ones written', Number(nUnit) === tests.unit, `${nUnit} running`);
-ok('promises 400 packages', read('docs/HTTPKEEPER.md').includes('400') && readme.includes('400'));
-ok('promises zero telemetry', read('docs/HTTPKEEPER.md').toLowerCase().includes('none') && readme.toLowerCase().includes('telemetry removed'));
-// The README is the reference: a setting that only the Settings editor knows
-// about is one nobody finds, and one the README still lists after it is gone
-// is one nobody can set.
+ok('promises 400 packages', read('docs/about.md').includes('400') && readme.includes('400') && read('README.es.md').includes('400'));
+ok('promises zero telemetry', read('docs/about.md').toLowerCase().includes('none') && readme.toLowerCase().includes('telemetry removed') && read('README.es.md').toLowerCase().includes('telemetría eliminada'));
+// The settings page of the site is the reference: a setting that only the
+// Settings editor knows about is one nobody finds, and one the page still
+// lists after it is gone is one nobody can set.
 const settings = Object.keys(pkg.contributes.configuration.properties);
-const listed = [...readme.matchAll(/^- `(rest-client\.[\w.]+)`:/gm)].map((m) => m[1]);
+const listed = [...read('docs/guide/settings.md').matchAll(/^- `(rest-client\.[\w.]+)`:/gm)].map((m) => m[1]);
 const unlisted = settings.filter((key) => !listed.includes(key));
-ok('every setting has its line in the list of the README', unlisted.length === 0, unlisted.join(', '));
+ok('every setting has its line on the settings page', unlisted.length === 0, unlisted.join(', '));
 const gone = listed.filter((key) => !settings.includes(key));
-ok('the README lists no setting that does not exist', gone.length === 0, gone.join(', '));
+ok('the settings page lists no setting that does not exist', gone.length === 0, gone.join(', '));
 // The descriptions shown in the Settings editor point at other settings by
 // name. Two of them named one that never existed, so the reader searched for
 // it and found nothing.
@@ -531,6 +531,19 @@ ok('every page of the site has a title', sitePages.every((p) => p.title), sitePa
 const lostPages = sitePages.filter((p) => p.parent).filter((p) =>
   sitePages.filter((q) => q.title === p.parent && (!p.grandParent || q.parent === p.grandParent)).length !== 1);
 ok('every parent in the navigation names exactly one page', lostPages.length === 0, lostPages.map((p) => `${p.file} → ${p.parent}`).join(', '));
+// Every command has its row on the commands page, written with its id, so a
+// command that is added, renamed or removed shows up here.
+const commandsPage = read('docs/guide/commands.md');
+const commandIds = pkg.contributes.commands.map((c) => c.command);
+const undocumented = commandIds.filter((c) => !commandsPage.includes(`(\`${c}\`)`));
+const strayCommands = [...commandsPage.matchAll(/\(`(rest-client\.[\w.-]+)`\)/g)].map((m) => m[1]).filter((c) => !commandIds.includes(c));
+ok('every command has its row on the commands page, and no other', undocumented.length === 0 && strayCommands.length === 0, [...undocumented, ...strayCommands.map((c) => `${c} does not exist`)].join(', '));
+// Pages builds with Jekyll 3, which reads every page as Liquid: `{{host}}` is
+// a Liquid variable that does not exist and comes out empty, with no error,
+// and `{{$guid}}` only a warning. A page that shows `{{…}}` or `{%…%}` keeps
+// it inside {% raw %} … {% endraw %}.
+const liquid = sitePages.filter((p) => /\{\{|\{%/.test(p.text.replace(/\{% raw %\}[\s\S]*?\{% endraw %\}/g, '')));
+ok('no page shows {{…}} that Liquid would replace', liquid.length === 0, liquid.map((p) => p.file).join(', '));
 // Links between pages are written to the .md file, which jekyll-relative-links
 // turns into the page's URL; one to a file that is gone builds fine and 404s.
 // So does a file that exists but is not published: Pages publishes docs/ only,
