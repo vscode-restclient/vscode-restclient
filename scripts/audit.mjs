@@ -363,6 +363,43 @@ ok('the release workflow attaches the standalone runner', read('.github/workflow
     : uncompiled.length ? `without compiling first: ${uncompiled.join(', ')}` : withAudit.join(', ');
   ok('every workflow that launches the audit builds and compiles the tests and the runner first', withAudit.length >= 3 && uncompiled.length === 0, detail);
 }
+// The step that publishes the runner to npm exists twice, once per workflow
+// that publishes, and nothing runs either copy until a release does. Both
+// skipped npm, in green, when there was no NPM_TOKEN, which is the state
+// trusted publishing leads to (#101). So the two copies are the same step,
+// word for word; it has a `npm publish` that takes no token file; nothing in
+// it ends early, and it is neither conditional nor allowed to fail; and the
+// job it belongs to may ask for the identity trusted publishing needs. It
+// reads text, not shell: it catches the step being skipped the ways it has
+// been, not every way a script can be made to do nothing.
+{
+  const npmStep = (file) => {
+    const lines = read(file).split('\n');
+    const first = lines.findIndex((l) => /^\s*- name: npm\b/.test(l));
+    if (first < 0) {
+      return undefined;
+    }
+    const indent = lines[first].search(/\S/);
+    const next = lines.findIndex((l, i) => i > first && l.trim() !== '' && l.search(/\S/) <= indent);
+    // Permissions set on the job replace the workflow's, so those are the ones
+    // that count when the job has any.
+    const job = lines.slice(lines.findLastIndex((l, i) => i < first && /^ {2}[\w-]+:\s*$/.test(l)), first).join('\n');
+    const workflow = lines.slice(0, lines.findIndex((l) => /^jobs:/.test(l))).join('\n');
+    return {
+      text: lines.slice(first, next < 0 ? undefined : next).map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).join('\n'),
+      identity: /^\s*id-token: write\b/m.test(/^\s*permissions:/m.test(job) ? job : workflow),
+    };
+  };
+  const files = ['.github/workflows/release-please.yml', '.github/workflows/release.yml'];
+  const [first, second] = files.map(npmStep);
+  const problem = !first || !second ? 'no step named "npm"'
+    : first.text !== second.text ? 'the two copies differ'
+    : /^(if|continue-on-error):/m.test(first.text) ? 'the step is conditional or allowed to fail'
+    : !first.text.split('\n').some((l) => /\bnpm publish\b/.test(l) && !l.includes('--userconfig')) ? 'no `npm publish` without a token file'
+    : /\bexit\b/.test(first.text) ? 'the step can end before publishing'
+    : files.filter((f, i) => ![first, second][i].identity).map((f) => `the job of ${f} is not granted id-token: write`).join(', ');
+  ok('both release workflows publish to npm with the same step, and it does not need a token', !problem, problem);
+}
 // The store tools are pinned by version wherever they are invoked. Through
 // npx, the bare name of the Marketplace tool resolves to the abandoned package
 // (2.15.0, deprecated), and the Open VSX one to whatever is newest that day.

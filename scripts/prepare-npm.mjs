@@ -1,6 +1,6 @@
 // Gets npm/ ready for `npm publish`: copies the runner bundle and the license
-// and syncs the version with the extension's. Publishing is for a human (npm
-// wants an interactive session); this only prepares.
+// and syncs the version with the extension's. The release workflows publish
+// what this leaves in npm/; this only prepares.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

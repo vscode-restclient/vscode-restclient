@@ -167,6 +167,7 @@ groups are:
 | remove tests | `npm run test-counts` if the docs now promise more than exist |
 | add a `postMessage` between the extension and the webview | a line in `CONTRACT` in `scripts/audit.mjs` |
 | add a file the webview or the manifest loads | its path in the resources list, and make sure `.vscodeignore` lets it ship |
+| change the step that publishes to npm | the same step, word for word, in `release.yml` and in `release-please.yml`; it keeps a `npm publish` that takes no token file, has no `if:` and never ends early |
 | add a user-facing string | `vscode.l10n.t()` in code with both `l10n/bundle*.json`; `%key%` in the manifest with both `package.nls*.json` |
 | touch `src/core/`, `src/cli/` or `httpClient.ts` | no `vscode` import; run `node scripts/track-vscode.mjs <file>` |
 | invoke `vsce` or `ovsx` in a workflow | pin the version |
