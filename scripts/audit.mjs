@@ -1,6 +1,6 @@
 // The audit of the fork: checks in one go everything the plan promises.
 // Every claim in the README and in the plan has its check here.
-import { execSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { FILES, countTests, missingKinds, readClaims } from './test-counts.mjs';
@@ -14,12 +14,29 @@ const section = (t) => console.log(`\n== ${t}`);
 // What depends on someone else's service cannot bring the battery down: if it
 // could not be checked it is said, but it does not count as a failure of ours.
 const warning = (n, extra = '') => console.log(`  WARN  ${n}${extra ? ' · ' + extra : ''}`);
-const run = (cmd, env) => {
-  const options = { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env } };
+// No command here runs for minutes: one that does is hung. `execSync` waits
+// for the command's output to close, not only for the command, so a process
+// left behind that still holds that output keeps the audit waiting; a failed
+// test did that, and CI only ended at the job's own timeout, with no message
+// (#102). Past the limit the audit stops waiting, and that counts as a failure
+// unless the caller says a hang there is only worth a warning.
+//
+// A `node …` command is started without a shell in between. The signal that
+// stops it at the limit then reaches the script, which stops what it started;
+// sent to a shell, it ends the shell and leaves the script running.
+const TIME_LIMIT = 5 * 60 * 1000;
+const run = (cmd, env, { timeout = TIME_LIMIT, hangIsWarning = false } = {}) => {
+  const options = { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env }, timeout };
+  const [program, ...args] = cmd.split(' ');
   try {
-    return { output: execSync(cmd, options), exitCode: 0 };
+    return { output: program === 'node' ? execFileSync(process.execPath, args, options) : execSync(cmd, options), exitCode: 0, timedOut: false };
   } catch (e) {
-    return { output: (e.stdout ?? '') + (e.stderr ?? ''), exitCode: e.status ?? 1 };
+    const timedOut = e.code === 'ETIMEDOUT';
+    if (timedOut) {
+      const [name, extra] = [`\`${cmd}\` ends on its own`, `no end after ${timeout / 1000} s`];
+      hangIsWarning ? warning(name, extra) : ok(name, false, extra);
+    }
+    return { output: (e.stdout ?? '') + (e.stderr ?? ''), exitCode: e.status ?? 1, timedOut };
   }
 };
 const read = (f) => fs.readFileSync(f, 'utf8');
@@ -104,7 +121,7 @@ section('dependencies');
 // `npm audit` goes out to the network on every run: if the registry is slow,
 // down, or changes its format, that is not this repository's problem. It gets a
 // time limit and, without data, it ends as a warning instead of failing the CI.
-const audit = json(run('npm audit --omit=dev --json --fetch-timeout=60000').output);
+const audit = json(run('npm audit --omit=dev --json --fetch-timeout=60000', undefined, { hangIsWarning: true }).output);
 const v = audit.metadata?.vulnerabilities ?? {};
 
 // Exceptions: advisories that CANNOT be fixed today and that we do not reach.
@@ -339,6 +356,17 @@ const mcp = read('src/cli/mcp.ts');
 ok('the MCP server confines the root and does not write to disk', mcp.includes('insideRoot') && !/fs\.write|writeFileSync/.test(mcp));
 const mcpTest = run('node scripts/test-mcp.mjs');
 ok('the MCP server passes its end-to-end test', mcpTest.exitCode === 0, /===== (\d+) failures/.exec(mcpTest.output)?.[0] ?? '');
+// The same test with a runner that does not exist: by the time it fails it has
+// started its test server. Left running, that server would hold this command's
+// output and `run` would only come back at the time limit (#102). Where an
+// orphan dies with its parent (Windows) this only proves the message.
+const failedTest = run('node scripts/test-mcp.mjs', { CLI_PATH: 'not-built/cli.js' }, { timeout: 60 * 1000 });
+ok('an end-to-end test that fails stops its test server and says what failed', failedTest.exitCode === 1 && !failedTest.timedOut && failedTest.output.includes('the MCP server ended'),
+  failedTest.timedOut ? 'it left something running' : failedTest.output.split('\n').find((l) => l.includes('Cannot find module'))?.trim().slice(0, 120) ?? '');
+// That is tried on one of the two tests; what makes it true of both is that
+// neither starts a process on its own.
+const bareSpawn = ['scripts/test-cli.mjs', 'scripts/test-mcp.mjs'].filter((f) => read(f).includes('child_process') || !read(f).includes("from './test-children.mjs'"));
+ok('the end-to-end tests start their processes through test-children.mjs', bareSpawn.length === 0, bareSpawn.join(', '));
 ok('the GitHub action exists and downloads the runner from the release', fs.existsSync('action.yml') && read('action.yml').includes('using: composite') && read('action.yml').includes('restclient.js'));
 ok('the release workflow attaches the standalone runner', read('.github/workflows/release.yml').includes('restclient.js'));
 // This audit runs the unit tests (out-test/) and the runner's (dist-cli/), so

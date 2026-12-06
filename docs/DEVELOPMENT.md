@@ -68,7 +68,7 @@ l10n/, package.nls*.json  English and Spanish strings
 | `test:mcp` | the MCP server, driven over stdio the way an agent does |
 | `test:l10n` | both languages complete, nothing extra |
 | `build` | the production bundles |
-| `audit` | 112 checks, listed below |
+| `audit` | more than 100 checks, grouped below |
 | `test:vsix` | packages the `.vsix`, installs it in a clean VS Code (in Spanish) and exercises it: the only test that sees what reaches the user |
 
 `npm run test:integration` runs the <!-- tests:integration -->69<!-- /tests --> integration tests inside a real VS Code
@@ -143,6 +143,14 @@ groups are:
 - **Packaging.** The `.vsix` ships the runner, the notices, both languages and
   the webview resources, and no `src/`, source maps, `docs/`, `scripts/`,
   `npm/` or `action.yml`.
+- **A failure ends.** The end-to-end tests start their processes through
+  `scripts/test-children.mjs`, which stops them when the test ends, whether
+  it finished, threw or was stopped by a signal; the audit runs one of them
+  with a runner that does not exist and expects it back at once, with the
+  reason. A test that threw used to leave its test server running, and the
+  audit waited on it until CI's own timeout. The commands of the audit also
+  have a time limit, 5 minutes unless one sets its own: past it the audit
+  stops waiting and counts a failure.
 - **Promises are counted, not believed.** The number of tests in `README.md`,
   `docs/HTTPKEEPER.md`, `docs/HTTPKEEPER.es.md` and this file must never
   exceed the `it(` calls that exist (a floor: a PR that adds tests leaves the
@@ -170,6 +178,7 @@ groups are:
 | change the step that publishes to npm | the same step, word for word, in `release.yml` and in `release-please.yml`; it keeps a `npm publish` that takes no token file, has no `if:` and never ends early |
 | add a user-facing string | `vscode.l10n.t()` in code with both `l10n/bundle*.json`; `%key%` in the manifest with both `package.nls*.json` |
 | touch `src/core/`, `src/cli/` or `httpClient.ts` | no `vscode` import; run `node scripts/track-vscode.mjs <file>` |
+| start a process in `test-cli.mjs` or `test-mcp.mjs` | `start` of `scripts/test-children.mjs`, not `spawn`: it must not be left running when the test fails |
 | invoke `vsce` or `ovsx` in a workflow | pin the version |
 | bump `@faker-js/faker` | `npm run generate:faker` and commit `src/utils/static/fakerPaths.json`, the `{{$faker ` completion list |
 | change a setting's default for the runner | `src/cli/minimalSettings.ts`, which deliberately reads nothing from disk |
@@ -185,7 +194,9 @@ groups are:
   `vscode.commands.executeCommand` and read the response document, so they
   test what the user sees.
 - **End-to-end of the runner and the MCP server** (`scripts/test-cli.mjs`,
-  `scripts/test-mcp.mjs`): the compiled artefact, as a child process.
+  `scripts/test-mcp.mjs`): the compiled artefact, as a child process. They
+  start it, and their test server, with `start` of `scripts/test-children.mjs`
+  instead of `spawn`.
 - **The installed package** (`scripts/test-vsix.mjs`): catches what only
   shows up after installing (resources the manifest left out, half-renamed
   files).
