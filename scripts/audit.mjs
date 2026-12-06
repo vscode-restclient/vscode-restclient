@@ -512,10 +512,12 @@ const siteConfig = read('docs/_config.yml');
 // to point at.
 ok('the theme is pinned to a version', /^remote_theme:\s*just-the-docs\/just-the-docs@v\d+\.\d+\.\d+\s*$/m.test(siteConfig));
 const excluded = (siteConfig.match(/^exclude:\n((?:\s+-.*\n?)*)/m)?.[1] ?? '')
-  .split('\n').map((l) => l.replace(/#.*/, '').replace(/^\s*-\s*/, '').trim()).filter(Boolean);
+  .split('\n').map((l) => l.replace(/#.*/, '').replace(/^\s*-\s*/, '').trim().replace(/^(['"])(.*)\1$/, '$2').replace(/\/$/, '')).filter(Boolean);
+// Jekyll also takes a folder in exclude: everything under it is left out.
+const isExcluded = (f) => excluded.some((e) => f === e || f.startsWith(`${e}/`));
 const sitePages = fs.readdirSync('docs', { recursive: true })
   .map((f) => f.split(path.sep).join('/'))
-  .filter((f) => f.endsWith('.md') && !f.split('/').some((part) => part.startsWith('_')) && !excluded.includes(f))
+  .filter((f) => f.endsWith('.md') && !f.split('/').some((part) => part.startsWith('_')) && !isExcluded(f))
   .map((f) => {
     const text = read(path.join('docs', f));
     const front = text.match(/^---\n([\s\S]*?)\n---/)?.[1] ?? '';
@@ -535,14 +537,23 @@ ok('every parent in the navigation names exactly one page', lostPages.length ===
 // so `../README.md` from the home page is a 404, and so is a file in exclude
 // or one Jekyll skips (a name starting with _ or .). A link from the root
 // (`/guide/`) misses the /vscode-restclient prefix the site is served under,
-// so it counts as broken too.
+// so it counts as broken too. Both forms of link are read: inline, with or
+// without a title (`[x](page.md "title")`, `[x](<page.md>)`), and reference
+// definitions (`[x]: page.md`), but not footnotes (`[^1]: text`).
+const linkTargets = (text) => {
+  const prose = text.replace(/^```[\s\S]*?^```/gm, '');
+  return [
+    ...[...prose.matchAll(/\]\(\s*(?:<([^>]+)>|([^)\s]+))/g)].map((m) => m[1] ?? m[2]),
+    ...[...prose.matchAll(/^ {0,3}\[(?!\^)[^\]]+\]:\s*(?:<([^>]+)>|(\S+))/gm)].map((m) => m[1] ?? m[2]),
+  ];
+};
 const published = (target) => {
   if (target.startsWith('/') || target.split('/').includes('..') || !fs.existsSync(path.join('docs', target))) return false;
-  return !excluded.includes(target) && !target.split('/').some((part) => part.startsWith('_') || part.startsWith('.'));
+  return !isExcluded(target.replace(/\/$/, '')) && !target.split('/').some((part) => part.startsWith('_') || part.startsWith('.'));
 };
 const brokenLinks = sitePages.flatMap((p) =>
-  [...p.text.replace(/^```[\s\S]*?^```/gm, '').matchAll(/\]\(([^)\s]+)\)/g)]
-    .map((m) => m[1].split('#')[0])
+  linkTargets(p.text)
+    .map((target) => target.split('#')[0])
     .filter((target) => target && !/^[a-z][\w+.-]*:/i.test(target))
     .filter((target) => !published(target.startsWith('/') ? target : path.posix.normalize(path.posix.join(path.posix.dirname(p.file), target))))
     .map((target) => `${p.file} → ${target}`));

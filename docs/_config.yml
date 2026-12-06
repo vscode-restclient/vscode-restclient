@@ -22,7 +22,9 @@ aux_links:
   "REST Client CE on GitHub":
     - "https://github.com/vscode-restclient/vscode-restclient"
 
-# Files of docs/ that are not pages of the site. The audit reads this list.
+# Files of docs/ that are not pages of the site, or folders (everything under
+# them is left out). The audit reads this list: a page here needs no title,
+# and a link to it counts as broken.
 exclude:
   - PRS-REVISADOS.md   # internal: triage of the original's pull requests
   - triage-prs.json    # internal: same

@@ -169,7 +169,9 @@ groups are:
   has a `title`; every `parent` names exactly one page (just-the-docs builds
   the navigation from front matter, and a wrong `parent` silently drops the
   page from it); every relative link between pages leads to a file the site
-  publishes: inside `docs/` (Pages publishes nothing else), not in `exclude`,
+  publishes, whether written inline (with or without a title) or as a
+  reference definition: inside `docs/` (Pages publishes nothing else), not in
+  `exclude` (a file or a folder),
   no part of its path starting with `_` or `.`, and not starting with `/`,
   which would miss the `/vscode-restclient` prefix. The
   `site` job of `ci.yml` builds the site the way Pages does, so a broken
