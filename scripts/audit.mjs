@@ -386,6 +386,53 @@ ok('the release workflow attaches the standalone runner', read('.github/workflow
 const npmPkg = JSON.parse(read('npm/package.json'));
 ok('the npm package has the same version number', npmPkg.version === pkg.version, `npm ${npmPkg.version} / extension ${pkg.version}`);
 ok('the npm package is just the runner', npmPkg.bin?.restclient === 'cli.js' && JSON.stringify(npmPkg.files) === JSON.stringify(['cli.js', 'README.md', 'LICENSE']) && !npmPkg.dependencies);
+{
+  // `engines` promises a Node, and the only Node anyone can vouch for is one CI
+  // runs. The npm package said `>=18` while CI, the releases and the GitHub
+  // Action ran on Node 22, and a WebSocket request needs the `WebSocket` built
+  // into Node 22 (#99). Tied to ci.yml, the minimum can only move together
+  // with the tests that prove it.
+  //
+  // `node-version` is read when it is a version, an inline list, or
+  // `${{ matrix.<key> }}` with `<key>: [...]` on one line. Anything else (a
+  // list written as a block, `include:`, `lts/*`) is not guessed: the check
+  // fails and says what it could not read. Every `node-version` of ci.yml
+  // counts as tested, whatever its job does.
+  const nodesOf = (file) => {
+    const text = read(file).split('\n').map((l) => l.replace(/(^|\s)#.*$/, '')).join('\n');
+    const unreadable = [];
+    const versions = [...text.matchAll(/node-version:[ \t]*(\S.*?)[ \t]*$/gm)].flatMap(([, value]) => {
+      const key = /^\$\{\{\s*matrix\.([\w-]+)\s*\}\}$/.exec(value)?.[1];
+      const list = key ? new RegExp(`^\\s*${key}:[ \\t]*\\[(.+)\\][ \\t]*$`, 'm').exec(text)?.[1] : value.replace(/^\[(.*)\]$/, '$1');
+      if (list === undefined || (key && /^\s*(include|exclude):/m.test(text))) {
+        unreadable.push(value);
+        return [];
+      }
+      return list.split(',').map((item) => {
+        const major = /^\s*['"]?(\d+)(?:\.[\dx.]*)?['"]?\s*$/.exec(item)?.[1];
+        if (!major) {
+          unreadable.push(value);
+        }
+        return Number(major);
+      }).filter(Number.isFinite);
+    });
+    return { versions: [...new Set(versions)], unreadable };
+  };
+  const ci = nodesOf('.github/workflows/ci.yml');
+  const lowest = Math.min(...ci.versions);
+  const declared = [['package.json', pkg.engines?.node], ['npm/package.json', npmPkg.engines?.node]];
+  // The releases and the GitHub Action install a Node too. One that CI does
+  // not test would be the same promise made somewhere else.
+  const untested = ['.github/workflows/release.yml', '.github/workflows/release-please.yml', 'action.yml'].flatMap((file) => {
+    const nodes = nodesOf(file);
+    return [...nodes.unreadable, ...nodes.versions.filter((n) => !ci.versions.includes(n))].map((n) => `${n} in ${file}`);
+  });
+  const problem = ci.unreadable.length ? `ci.yml has a node-version this check cannot read: ${ci.unreadable.join(' / ')}`
+    : ci.versions.length === 0 ? 'ci.yml sets no node-version'
+    : declared.some(([, node]) => node !== `>=${lowest}`) ? `CI tests ${ci.versions.join(', ')}; ${declared.map(([file, node]) => `${file} says ${node}`).join(', ')}`
+    : untested.length ? `a Node that CI does not test: ${untested.join(', ')}` : '';
+  ok('engines.node is the lowest Node CI tests, and the releases and the GitHub Action run on a tested one', !problem, problem || `Node ${ci.versions.join(', ')}`);
+}
 ok('the grammar highlights import and run', read('syntaxes/http.tmLanguage.json').includes('http.import') && read('syntaxes/http.tmLanguage.json').includes('http.run'));
 
 section('both languages are complete');

@@ -139,7 +139,10 @@ groups are:
 - **Release plumbing.** Every workflow that runs the audit builds first; the
   store tools (`@vscode/vsce`, `ovsx`) are pinned by version wherever `npx`
   invokes them; the npm package has the extension's version and is only the
-  runner; the release attaches `restclient.js`.
+  runner; the release attaches `restclient.js`. `engines.node`, in
+  `package.json` and in `npm/package.json`, is the lowest Node `ci.yml`
+  tests, and the release workflows and `action.yml` install one that it
+  tests: the npm package once promised Node 18, which nothing ran on.
 - **Packaging.** The `.vsix` ships the runner, the notices, both languages and
   the webview resources, and no `src/`, source maps, `docs/`, `scripts/`,
   `npm/` or `action.yml`.
@@ -165,6 +168,7 @@ groups are:
 | add, rename or remove a setting | its line in the settings list of `README.md`, and the descriptions in `package.nls*.json` that name it |
 | add a test | nothing in the docs: after every push to `master`, the `test-counts` job of `release-please.yml` counts the tests there and writes the numbers on the release PR |
 | remove tests | `npm run test-counts` if the docs now promise more than exist |
+| change the Node that `ci.yml` tests | `engines.node` in `package.json` and in `npm/package.json`: the lowest version tested, written as `>=N`; a Node installed by a release workflow or by `action.yml` has to be one of the tested ones |
 | add a `postMessage` between the extension and the webview | a line in `CONTRACT` in `scripts/audit.mjs` |
 | add a file the webview or the manifest loads | its path in the resources list, and make sure `.vscodeignore` lets it ship |
 | add a user-facing string | `vscode.l10n.t()` in code with both `l10n/bundle*.json`; `%key%` in the manifest with both `package.nls*.json` |
