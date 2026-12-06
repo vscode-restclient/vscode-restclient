@@ -57,6 +57,6 @@ Content-Type: application/json
 
 Assertions are `@` comments, so any other tool that reads the format just ignores them.
 
-In the editor, Send Request shows the verdict of each assertion under the response, and the status bar counts them. Running the whole file in order is the runner's job (see below): `restclient api.http` runs it and reports every assertion.
+In the editor, Send Request shows the verdict of each assertion under the response, and the status bar counts them. Running the whole file in order is the job of the [terminal runner](../tools/runner.md): `restclient api.http` runs it and reports every assertion.
 
 {% endraw %}

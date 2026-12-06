@@ -28,6 +28,6 @@ aux_links:
 exclude:
   - PRS-REVISADOS.md   # internal: triage of the original's pull requests
   - triage-prs.json    # internal: same
-  - HTTPKEEPER.md      # moved into the site and the README by the next PR
+  - HTTPKEEPER.md      # only says where its content went (README, site)
   - HTTPKEEPER.es.md
   - DEVELOPMENT.md     # moved into Contributing later

@@ -69,7 +69,7 @@ Comment
 : A line that starts with `#` or `//`. It is not sent.
 
 <span id="directive"></span>Directive
-: A comment of the form `# @name value` placed above the request line: `@name`, `@title`, `@note`, `@no-redirect`, `@set`, `@assert`, `@prompt`… See [Directives](guide/directives.md).
+: A comment of the form `# @name value` in a request block. Most go above the request line; `@assert` lines can go anywhere in the block: `@name`, `@title`, `@note`, `@no-redirect`, `@set`, `@assert`, `@prompt`… See [Directives](guide/directives.md).
 
 <span id="file-variable"></span>File variable
 : `@name = value` on a line of its own, usable as `{{name}}` in every request of the file. See [File Variables](guide/variables.md#file-variables).

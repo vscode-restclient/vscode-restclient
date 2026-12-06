@@ -10,7 +10,7 @@ nav_order: 3
 In GitHub Actions:
 
 ```yaml
-- uses: vscode-restclient/vscode-restclient@v1.2.0
+- uses: vscode-restclient/vscode-restclient@v2.4.0
   with:
     file: api/smoke.http
     env: staging

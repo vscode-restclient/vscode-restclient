@@ -104,7 +104,7 @@ Content-Type: application/json
 
 ### Request Body
 
-If you want to provide a request body, simply add a blank line following the request headers, as demonstrated in the POST example in the usage section. Anything written after the blank line will be treated as _Request Body_ content. Here are some examples:
+If you want to provide a request body, simply add a blank line following the request headers, as demonstrated in the POST example of [Your first request](#your-first-request). Anything written after the blank line will be treated as _Request Body_ content. Here are some examples:
 
 ```http
 POST https://example.com/comments HTTP/1.1

@@ -10,7 +10,7 @@ REST Client was created by [Huachao Mao](https://github.com/Huachao) and reached
 
 ## Quick start
 
-Requests live in a plain text file with the `.http` (or `.rest`) extension, next to your code. Create `api.http` and write a request in it:
+Install the extension (`F1`, `ext install`, then search for `rest-client`). Requests live in a plain text file with the `.http` (or `.rest`) extension, next to your code. Create `api.http` and write a request in it:
 
 ```http
 GET https://httpbin.org/get

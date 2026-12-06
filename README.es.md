@@ -10,7 +10,7 @@ REST Client lo creó [Huachao Mao](https://github.com/Huachao) y llegó a 7,5 mi
 
 ## Para empezar
 
-Las peticiones viven en un fichero de texto con la extensión `.http` (o `.rest`), junto a tu código. Crea `api.http` y escribe una petición:
+Instala la extensión (`F1`, `ext install` y busca `rest-client`). Las peticiones viven en un fichero de texto con la extensión `.http` (o `.rest`), junto a tu código. Crea `api.http` y escribe una petición:
 
 ```http
 GET https://httpbin.org/get
