@@ -163,7 +163,9 @@ groups are:
   in the list of `README.md`, and that list names no setting that is gone.
   The texts of `package.nls*.json` name no setting or command that does not
   exist.
-- **The documentation site.** The theme is pinned to a version; every page
+- **The documentation site.** There is no `docs/.nojekyll`, which would make
+  Pages serve `docs/` as plain files without running Jekyll (the CI build
+  does not see it). The theme is pinned to a version; every page
   has a `title`; every `parent` names exactly one page (just-the-docs builds
   the navigation from front matter, and a wrong `parent` silently drops the
   page from it); every relative link between pages leads to a file, and none

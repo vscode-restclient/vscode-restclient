@@ -503,6 +503,10 @@ section('the documentation site');
 // as a failed deployment on master. The CI builds the site; these checks catch
 // what a build does not: a broken link or a page lost from the navigation
 // still builds.
+// With docs/.nojekyll, Pages does not run Jekyll and serves docs/ as plain
+// files: the root is a 404 and every page is raw Markdown. The CI build does
+// not see it, since actions/jekyll-build-pages builds whatever it is given.
+ok('Pages runs Jekyll: there is no docs/.nojekyll', !fs.existsSync('docs/.nojekyll'));
 const siteConfig = read('docs/_config.yml');
 // Unpinned, the site changes whenever the theme does, with no commit of ours
 // to point at.
