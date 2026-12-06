@@ -531,6 +531,12 @@ ok('every page of the site has a title', sitePages.every((p) => p.title), sitePa
 const lostPages = sitePages.filter((p) => p.parent).filter((p) =>
   sitePages.filter((q) => q.title === p.parent && (!p.grandParent || q.parent === p.grandParent)).length !== 1);
 ok('every parent in the navigation names exactly one page', lostPages.length === 0, lostPages.map((p) => `${p.file} → ${p.parent}`).join(', '));
+// Pages builds with Jekyll 3, which reads every page as Liquid: `{{host}}` is
+// a Liquid variable that does not exist and comes out empty, with no error,
+// and `{{$guid}}` only a warning. A page that shows `{{…}}` or `{%…%}` keeps
+// it inside {% raw %} … {% endraw %}.
+const liquid = sitePages.filter((p) => /\{\{|\{%/.test(p.text.replace(/\{% raw %\}[\s\S]*?\{% endraw %\}/g, '')));
+ok('no page shows {{…}} that Liquid would replace', liquid.length === 0, liquid.map((p) => p.file).join(', '));
 // Links between pages are written to the .md file, which jekyll-relative-links
 // turns into the page's URL; one to a file that is gone builds fine and 404s.
 // So does a file that exists but is not published: Pages publishes docs/ only,

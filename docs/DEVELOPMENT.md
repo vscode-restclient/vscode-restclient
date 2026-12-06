@@ -165,7 +165,9 @@ groups are:
   exist.
 - **The documentation site.** There is no `docs/.nojekyll`, which would make
   Pages serve `docs/` as plain files without running Jekyll (the CI build
-  does not see it). The theme is pinned to a version; every page
+  does not see it). The theme is pinned to a version; no page shows `{{…}}`
+  outside `{% raw %}`, since Jekyll 3 reads pages as Liquid and empties it
+  without an error; every page
   has a `title`; every `parent` names exactly one page (just-the-docs builds
   the navigation from front matter, and a wrong `parent` silently drops the
   page from it); every relative link between pages leads to a file the site
