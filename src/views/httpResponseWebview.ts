@@ -50,7 +50,10 @@ export class HttpResponseWebview extends BaseWebview {
     }
 
     private setIsHTMLResponse(response: HttpResponse | undefined) {
-        if (response?.headers['Content-Type']?.includes('text/html')) {
+        // Through `contentType`, which finds the header whatever its spelling:
+        // the headers of a response keep the one the server sent, and many
+        // servers send `content-type`, not `Content-Type`.
+        if (MimeUtility.isHtml(response?.contentType)) {
             commands.executeCommand('setContext', this.isHTMLResponse, true);
         } else {
             commands.executeCommand('setContext', this.isHTMLResponse, false);
