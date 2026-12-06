@@ -537,14 +537,20 @@ ok('every parent in the navigation names exactly one page', lostPages.length ===
 // so `../README.md` from the home page is a 404, and so is a file in exclude
 // or one Jekyll skips (a name starting with _ or .). A link from the root
 // (`/guide/`) misses the /vscode-restclient prefix the site is served under,
-// so it counts as broken too. Both forms of link are read: inline, with or
-// without a title (`[x](page.md "title")`, `[x](<page.md>)`), and reference
-// definitions (`[x]: page.md`), but not footnotes (`[^1]: text`).
+// so it counts as broken too. Both forms of link are read: inline and
+// reference definitions (`[x]: page.md`), but not footnotes (`[^1]: text`).
+// jekyll-relative-links (0.6.1 in the image Pages uses) only rewrites the
+// plain forms: a link to a .md written with a title (`[x](page.md "t")`), in
+// angle brackets (`[x](<page.md>)`) or with a space after the `(` keeps its
+// .md in the built page, which the site does not publish, so it is a 404
+// whatever the file. A picture is not rewritten anyway and resolves.
 const linkTargets = (text) => {
   const prose = text.replace(/^```[\s\S]*?^```/gm, '');
   return [
-    ...[...prose.matchAll(/\]\(\s*(?:<([^>]+)>|([^)\s]+))/g)].map((m) => m[1] ?? m[2]),
-    ...[...prose.matchAll(/^ {0,3}\[(?!\^)[^\]]+\]:\s*(?:<([^>]+)>|(\S+))/gm)].map((m) => m[1] ?? m[2]),
+    ...[...prose.matchAll(/\]\((\s*)(?:<([^>]+)>|([^)\s]+))([^)]*)\)/g)]
+      .map((m) => ({ target: m[2] ?? m[3], plain: !m[1] && !m[2] && !m[4].trim() })),
+    ...[...prose.matchAll(/^ {0,3}\[(?!\^)[^\]]+\]:\s*(?:<([^>]+)>|(\S+))(.*)$/gm)]
+      .map((m) => ({ target: m[1] ?? m[2], plain: !m[1] && !m[3].trim() })),
   ];
 };
 const published = (target) => {
@@ -553,10 +559,11 @@ const published = (target) => {
 };
 const brokenLinks = sitePages.flatMap((p) =>
   linkTargets(p.text)
-    .map((target) => target.split('#')[0])
-    .filter((target) => target && !/^[a-z][\w+.-]*:/i.test(target))
-    .filter((target) => !published(target.startsWith('/') ? target : path.posix.normalize(path.posix.join(path.posix.dirname(p.file), target))))
-    .map((target) => `${p.file} → ${target}`));
+    .map(({ target, plain }) => ({ target: target.split('#')[0], plain }))
+    .filter(({ target }) => target && !/^[a-z][\w+.-]*:/i.test(target))
+    .filter(({ target, plain }) => (!plain && target.endsWith('.md'))
+      || !published(target.startsWith('/') ? target : path.posix.normalize(path.posix.join(path.posix.dirname(p.file), target))))
+    .map(({ target, plain }) => `${p.file} → ${target}${plain ? '' : ' (not rewritten by jekyll-relative-links: write it as a plain link)'}`));
 ok('every relative link between pages leads to a published file of the site', brokenLinks.length === 0, brokenLinks.join(', '));
 
 console.log(`\n===== ${failures} failures`);

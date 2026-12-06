@@ -169,11 +169,13 @@ groups are:
   has a `title`; every `parent` names exactly one page (just-the-docs builds
   the navigation from front matter, and a wrong `parent` silently drops the
   page from it); every relative link between pages leads to a file the site
-  publishes, whether written inline (with or without a title) or as a
-  reference definition: inside `docs/` (Pages publishes nothing else), not in
-  `exclude` (a file or a folder),
-  no part of its path starting with `_` or `.`, and not starting with `/`,
-  which would miss the `/vscode-restclient` prefix. The
+  publishes, whether written inline or as a reference definition: inside
+  `docs/` (Pages publishes nothing else), not in `exclude` (a file or a
+  folder), no part of its path starting with `_` or `.`, and not starting
+  with `/`, which would miss the `/vscode-restclient` prefix. A link to a
+  `.md` must be written plain: with a title, in angle brackets or with a
+  space after the `(`, jekyll-relative-links leaves the `.md` in the page
+  and the link is a 404. The
   `site` job of `ci.yml` builds the site the way Pages does, so a broken
   front matter or a Liquid error fails the pull request instead of the
   deployment.
