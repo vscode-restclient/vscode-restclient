@@ -4,7 +4,7 @@
 
 **Envía peticiones HTTP desde un fichero `.http` y lee la respuesta en Visual Studio Code.** Sin cuenta, sin nube, sin muro de pago, sin telemetría.
 
-REST Client lo creó [Huachao Mao](https://github.com/Huachao) y llegó a 7,5 millones de instalaciones. Su última versión fue la 0.25.1, en junio de 2022. Desde agosto de 2026 se mantiene aquí, en la [organización vscode-restclient](https://github.com/vscode-restclient), sobre el mismo código y el mismo formato `.http`, con la misma licencia MIT.
+REST Client lo creó [Huachao Mao](https://github.com/Huachao) y llegó a 7,5 millones de instalaciones, con 4,9 estrellas. Su última versión fue la 0.25.1, en junio de 2022. Desde agosto de 2026 se mantiene aquí, en la [organización vscode-restclient](https://github.com/vscode-restclient), sobre el mismo código y el mismo formato `.http`, con la misma licencia MIT.
 
 ![La petición a la izquierda, la respuesta a la derecha](https://raw.githubusercontent.com/vscode-restclient/vscode-restclient/master/media/shots/01-send.png)
 

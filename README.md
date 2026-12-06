@@ -4,7 +4,7 @@
 
 **Send HTTP requests from a `.http` file and read the response in Visual Studio Code.** No account, no cloud, no paywall, no telemetry.
 
-REST Client was created by [Huachao Mao](https://github.com/Huachao) and reached 7.5 million installs. Its last release was 0.25.1 in June 2022. Since August 2026 it is maintained here, by the [vscode-restclient organisation](https://github.com/vscode-restclient), on the same code and the same `.http` format, under the same MIT license.
+REST Client was created by [Huachao Mao](https://github.com/Huachao) and reached 7.5 million installs, rated 4.9 stars. Its last release was 0.25.1 in June 2022. Since August 2026 it is maintained here, by the [vscode-restclient organisation](https://github.com/vscode-restclient), on the same code and the same `.http` format, under the same MIT license.
 
 ![A request on the left, the response on the right](https://raw.githubusercontent.com/vscode-restclient/vscode-restclient/master/media/shots/01-send.png)
 
