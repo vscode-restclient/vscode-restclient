@@ -168,8 +168,10 @@ groups are:
   does not see it). The theme is pinned to a version; every page
   has a `title`; every `parent` names exactly one page (just-the-docs builds
   the navigation from front matter, and a wrong `parent` silently drops the
-  page from it); every relative link between pages leads to a file, and none
-  starts with `/`, which would miss the `/vscode-restclient` prefix. The
+  page from it); every relative link between pages leads to a file the site
+  publishes: inside `docs/` (Pages publishes nothing else), not in `exclude`,
+  no part of its path starting with `_` or `.`, and not starting with `/`,
+  which would miss the `/vscode-restclient` prefix. The
   `site` job of `ci.yml` builds the site the way Pages does, so a broken
   front matter or a Liquid error fails the pull request instead of the
   deployment.
@@ -190,7 +192,7 @@ groups are:
 | start a process in `test-cli.mjs` or `test-mcp.mjs` | `start` of `scripts/test-children.mjs`, not `spawn`: it must not be left running when the test fails |
 | invoke `vsce` or `ovsx` in a workflow | pin the version |
 | bump `@faker-js/faker` | `npm run generate:faker` and commit `src/utils/static/fakerPaths.json`, the `{{$faker ` completion list |
-| add a page to the site | a `title`, a `parent` that is the `title` of one page, links to other pages as relative paths to their `.md`; a file of `docs/` that is not a page goes in `exclude` of `docs/_config.yml` |
+| add a page to the site | a `title`, a `parent` that is the `title` of one page, links to other pages as relative paths to their `.md`, and to pictures under `docs/`, never outside it; a file of `docs/` that is not a page goes in `exclude` of `docs/_config.yml` |
 | change a setting's default for the runner | `src/cli/minimalSettings.ts`, which deliberately reads nothing from disk |
 
 ## Tests

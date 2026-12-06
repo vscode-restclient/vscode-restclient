@@ -531,15 +531,22 @@ const lostPages = sitePages.filter((p) => p.parent).filter((p) =>
 ok('every parent in the navigation names exactly one page', lostPages.length === 0, lostPages.map((p) => `${p.file} → ${p.parent}`).join(', '));
 // Links between pages are written to the .md file, which jekyll-relative-links
 // turns into the page's URL; one to a file that is gone builds fine and 404s.
-// A link from the root (`/guide/`) misses the /vscode-restclient prefix the
-// site is served under, so it counts as broken too.
+// So does a file that exists but is not published: Pages publishes docs/ only,
+// so `../README.md` from the home page is a 404, and so is a file in exclude
+// or one Jekyll skips (a name starting with _ or .). A link from the root
+// (`/guide/`) misses the /vscode-restclient prefix the site is served under,
+// so it counts as broken too.
+const published = (target) => {
+  if (target.startsWith('/') || target.split('/').includes('..') || !fs.existsSync(path.join('docs', target))) return false;
+  return !excluded.includes(target) && !target.split('/').some((part) => part.startsWith('_') || part.startsWith('.'));
+};
 const brokenLinks = sitePages.flatMap((p) =>
   [...p.text.replace(/^```[\s\S]*?^```/gm, '').matchAll(/\]\(([^)\s]+)\)/g)]
     .map((m) => m[1].split('#')[0])
     .filter((target) => target && !/^[a-z][\w+.-]*:/i.test(target))
-    .filter((target) => target.startsWith('/') || !fs.existsSync(path.join('docs', path.dirname(p.file), target)))
+    .filter((target) => !published(target.startsWith('/') ? target : path.posix.normalize(path.posix.join(path.posix.dirname(p.file), target))))
     .map((target) => `${p.file} → ${target}`));
-ok('every relative link between pages leads to a file', brokenLinks.length === 0, brokenLinks.join(', '));
+ok('every relative link between pages leads to a published file of the site', brokenLinks.length === 0, brokenLinks.join(', '));
 
 console.log(`\n===== ${failures} failures`);
 process.exit(failures ? 1 : 0);
