@@ -1,10 +1,10 @@
 // End-to-end test of the terminal runner: starts a server, writes a .http with
 // two chained requests and assertions, runs the runner and checks the output
 // and the exit code.
-import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { start } from './test-children.mjs';
 
 const RUNNER = process.env.CLI_PATH ?? 'dist-cli/cli/index.js';
 if (!fs.existsSync(RUNNER)) {
@@ -14,8 +14,11 @@ if (!fs.existsSync(RUNNER)) {
 console.log(`runner: ${RUNNER}`);
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cli-test-'));
+// Removed however the test ends. A leftover in the temp folder is not worth an
+// exit code, so a folder that will not go is left there.
+process.on('exit', () => { try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 }); } catch { /* left behind */ } });
 const server = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), 'test-server.cjs');
-const serverProcess = spawn(process.execPath, [server, '127.0.0.1'], { stdio: ['ignore', 'pipe', 'inherit'] });
+const serverProcess = start(process.execPath, [server, '127.0.0.1'], { stdio: ['ignore', 'pipe', 'inherit'] });
 const serverPort = await new Promise((res, rej) => {
   serverProcess.stdout.once('data', d => res(JSON.parse(d.toString()).port));
   setTimeout(() => rej(new Error('the server did not start')), 8000);
@@ -60,7 +63,7 @@ const bad = write('failing.http', [
 ]);
 
 const run = (args) => new Promise((res) => {
-  const p = spawn(process.execPath, [RUNNER, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const p = start(process.execPath, [RUNNER, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
   let output = '', error = '';
   p.stdout.on('data', d => output += d);
   p.stderr.on('data', d => error += d);
@@ -135,7 +138,7 @@ ok('the response of the imported request chains in the importing file', d7?.step
 const r8 = await run([jet, '--env', 'dev']);
 ok('without the secret, an error that says which one and how to pass it', r8.exitCode === 1 && r8.output.includes('missing secret "API_KEY"') && r8.output.includes('RESTCLIENT_SECRET_API_KEY'), r8.output.split(BR).find(l => l.includes('secret')) ?? '');
 const r9 = await new Promise((res) => {
-  const p2 = spawn(process.execPath, [RUNNER, jet, '--env', 'dev', '--continue'], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, RESTCLIENT_SECRET_API_KEY: 'clave-123' } });
+  const p2 = start(process.execPath, [RUNNER, jet, '--env', 'dev', '--continue'], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, RESTCLIENT_SECRET_API_KEY: 'clave-123' } });
   let output = ''; p2.stdout.on('data', d => output += d); p2.on('close', exitCode => res({ exitCode, output }));
 });
 ok('the secret also arrives through RESTCLIENT_SECRET*', r9.exitCode === 0, r9.output.split(BR)[1] ?? '');
@@ -470,7 +473,5 @@ const dSetBody = rSetBody.exitCode === 0 ? JSON.parse(rSetBody.output) : undefin
 const echoed = (i) => { try { return JSON.parse(dSetBody.steps[i].body); } catch { return {}; } };
 ok('a # @set line at the end of the block is not sent as body', echoed(0).received === 'hello' && echoed(1).path === '/echo/echo', `${echoed(0).received} · ${echoed(1).path}`);
 
-serverProcess.kill();
-fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`${BR}===== ${failures} failures`);
 process.exit(failures ? 1 : 0);
