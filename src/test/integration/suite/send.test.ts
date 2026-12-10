@@ -226,6 +226,41 @@ describe('Rest Client · preview', () => {
     }
     assert.ok(present, 'the response panel did not show up');
   });
+
+  // #108: the panel looked the header up as `Content-Type`, so a server that
+  // sends `content-type` never got HTML Preview and Raw. No test can read a
+  // context key, so this one listens to the panel setting it: the test and the
+  // extension share the same `vscode.commands`.
+  it('P-113 · the panel offers HTML Preview for an HTML response, and takes it back for the next one that is not', async () => {
+    await setSetting('previewResponseInUntitledDocument', false);
+    const said: boolean[] = [];
+    const original = vscode.commands.executeCommand;
+    (vscode.commands as { executeCommand: unknown }).executeCommand = (command: string, ...rest: unknown[]) => {
+      if (command === 'setContext' && rest[0] === 'isHTMLResponse') {
+        said.push(rest[1] as boolean);
+      }
+      return original.call(vscode.commands, command, ...rest);
+    };
+    /** Sends the request and waits for the panel to say `expected`; returns what it said last. */
+    const sendAndListen = async (path: string, expected: boolean): Promise<boolean | undefined> => {
+      const doc = await vscode.workspace.openTextDocument({ language: 'http', content: `GET ${BASE}${path}` + BR });
+      await vscode.window.showTextDocument(doc, { preview: false });
+      said.length = 0;
+      await vscode.commands.executeCommand('rest-client.request');
+      for (let i = 0; i < 60 && !said.includes(expected); i++) {
+        await esperar(250);
+      }
+      // Whatever the panel says while it settles (it speaks again when it takes the focus).
+      await esperar(500);
+      return said[said.length - 1];
+    };
+    try {
+      assert.strictEqual(await sendAndListen('/html', true), true, `an HTML response with a content-type header in lower case: the panel said ${JSON.stringify(said)}`);
+      assert.strictEqual(await sendAndListen('/json', false), false, `a JSON response after it: the panel said ${JSON.stringify(said)}`);
+    } finally {
+      (vscode.commands as { executeCommand: unknown }).executeCommand = original;
+    }
+  });
 });
 
 describe('Rest Client · request variables', () => {
