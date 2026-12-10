@@ -11,7 +11,7 @@
     "LICENSE"
   ],
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "license": "MIT",
   "author": "Argalla · Tecniart Galicia, S.L.",
