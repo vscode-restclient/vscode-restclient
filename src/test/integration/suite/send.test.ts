@@ -228,11 +228,16 @@ describe('Rest Client · preview', () => {
   });
 
   // #108: the panel looked the header up as `Content-Type`, so a server that
-  // sends `content-type` never got HTML Preview and Raw. No test can read a
-  // context key, so this one listens to the panel setting it: the test and the
-  // extension share the same `vscode.commands`.
-  it('P-113 · the panel offers HTML Preview for an HTML response, and takes it back for the next one that is not', async () => {
+  // sends `content-type` never got HTML Preview and Raw. Those two commands
+  // are offered while the context key `isHTMLResponse` is set. No test can
+  // read a context key, so this one listens to the panel setting it: the test
+  // and the extension share the same `vscode.commands`. If one day they do
+  // not, nothing is heard and the test fails; it does not pass in silence.
+  it('P-113 · the panel sets isHTMLResponse for an HTML response whose header is content-type in lower case, and not for the next one, which is JSON', async () => {
     await setSetting('previewResponseInUntitledDocument', false);
+    // The panel takes the focus, which is the default: the key follows the
+    // active panel, and one left in the background says `false` whatever it shows.
+    await setSetting('previewResponsePanelTakeFocus', undefined);
     const said: boolean[] = [];
     const original = vscode.commands.executeCommand;
     (vscode.commands as { executeCommand: unknown }).executeCommand = (command: string, ...rest: unknown[]) => {
@@ -241,22 +246,34 @@ describe('Rest Client · preview', () => {
       }
       return original.call(vscode.commands, command, ...rest);
     };
-    /** Sends the request and waits for the panel to say `expected`; returns what it said last. */
-    const sendAndListen = async (path: string, expected: boolean): Promise<boolean | undefined> => {
+    const panelHasTheFocus = () => {
+      const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
+      return !!tab && (tab.input instanceof vscode.TabInputWebview || /Response/i.test(tab.label));
+    };
+    /** Sends the request and returns what the panel said from then until it had the focus. */
+    const sendAndListen = async (path: string): Promise<boolean[]> => {
       const doc = await vscode.workspace.openTextDocument({ language: 'http', content: `GET ${BASE}${path}` + BR });
       await vscode.window.showTextDocument(doc, { preview: false });
       said.length = 0;
+      // Send Request returns once the panel has rendered the response, and
+      // rendering is the first time the panel speaks about it.
       await vscode.commands.executeCommand('rest-client.request');
-      for (let i = 0; i < 60 && !said.includes(expected); i++) {
+      for (let i = 0; i < 20 && !panelHasTheFocus(); i++) {
         await esperar(250);
       }
-      // Whatever the panel says while it settles (it speaks again when it takes the focus).
+      assert.ok(panelHasTheFocus(), `${path}: the response panel did not take the focus`);
+      // It speaks again when it takes the focus: time for that to arrive.
       await esperar(500);
-      return said[said.length - 1];
+      return [...said];
     };
     try {
-      assert.strictEqual(await sendAndListen('/html', true), true, `an HTML response with a content-type header in lower case: the panel said ${JSON.stringify(said)}`);
-      assert.strictEqual(await sendAndListen('/json', false), false, `a JSON response after it: the panel said ${JSON.stringify(said)}`);
+      // The last word counts: a `false` may still come first, from the panel
+      // of the test before losing the focus to the .http file.
+      const forHtml = await sendAndListen('/html');
+      assert.strictEqual(forHtml[forHtml.length - 1], true, `text/html under a content-type header in lower case: the panel said ${JSON.stringify(forHtml)}`);
+      // And never `true` for what is not HTML, with the panel showing it and focused.
+      const forJson = await sendAndListen('/json');
+      assert.deepStrictEqual([...new Set(forJson)], [false], `a JSON response after it: the panel said ${JSON.stringify(forJson)}`);
     } finally {
       (vscode.commands as { executeCommand: unknown }).executeCommand = original;
     }

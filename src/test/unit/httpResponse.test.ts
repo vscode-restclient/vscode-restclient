@@ -20,6 +20,8 @@ describe('the content type of a response', () => {
         }
         assert.strictEqual(isHtml({ 'content-type': 'text/html' }), true);
         assert.strictEqual(isHtml({ 'content-type': 'text/html;charset=utf-8' }), true);
+        // The type itself is compared without its case, too.
+        assert.strictEqual(isHtml({ 'content-type': 'Text/HTML' }), true);
     });
 
     it('P-113 · and is not when it is something else, or says nothing', () => {

@@ -29,8 +29,8 @@ const s = http.createServer((q, r) => {
     if (u === '/json') { return json(r, 200, { nested: { a: 1, b: [1, 2, 3] } }, { 'x-path': u }); }
     if (u === '/text') { r.writeHead(200, { 'content-type': 'text/plain', 'x-path': u }); return r.end('plain text here'); }
     if (u === '/xml') { r.writeHead(200, { 'content-type': 'application/xml', 'x-path': u }); return r.end('<root><child>value</child></root>'); }
-    // The header name in lower case and the type in capitals, as servers do send them.
-    if (u === '/html') { r.writeHead(200, { 'content-type': 'Text/HTML; charset=utf-8', 'x-path': u }); return r.end('<!DOCTYPE html><html><body><h1>hello</h1></body></html>'); }
+    // The header name goes out in lower case, as written here: many servers send it so (#108).
+    if (u === '/html') { r.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-path': u }); return r.end('<!DOCTYPE html><html><body><h1>hello</h1></body></html>'); }
     if (u === '/auth') { return json(r, 200, { token: 'tok-123' }); }
     // A cookie, to see which folder the cookie jar writes it to.
     if (u.startsWith('/cookie/set/')) { return json(r, 200, { set: u.split('/')[3] }, { 'set-cookie': `rcmark=${u.split('/')[3]}; Path=/` }); }
