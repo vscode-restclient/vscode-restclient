@@ -9,7 +9,19 @@ nav_order: 4
 
 Environments give you the ability to customize requests using variables, and you can easily switch environment without changing requests in `http` file. A common usage is having different configurations for different web service environments, like devbox, sandbox, and production. We also support the **shared** environment(identified by special environment name _$shared_) to provide a set of variables that are available in all environments. And you can define the same name variable in your specified environment to overwrite the value in shared environment. Currently, active environment's name is displayed at the right bottom of `Visual Studio Code`, when you click it, you can switch environment in the pop-up list. And you can also switch environment using shortcut `Ctrl+Alt+E`(`Cmd+Alt+E` for macOS), or press `F1` and then select/type `Rest Client: Switch Environment`.
 
-Environments and including variables are defined directly in `Visual Studio Code` setting file, so you can create/update/delete environments and variables at any time you wish. If you **DO NOT** want to use any environment, you can choose `No Environment` in the environment list. Notice that if you select `No Environment`, variables defined in shared environment are still available. See [Environment Variables](#environment-variables) for more details about environment variables.
+If you **DO NOT** want to use any environment, you can choose `No Environment` in the environment list. Notice that if you select `No Environment`, variables defined in shared environment are still available.
+
+## Where an environment is defined
+
+| Place | Who sees it |
+| --- | --- |
+| `rest-client.environmentVariables` in your user settings | every project you open |
+| the same setting in the project's `.vscode/settings.json` | that project |
+| `http-client.env.json` in the project | that project, and whoever clones it |
+
+The first two are the setting described in [Environment Variables](#environment-variables); the third is a file of the project, described in [JetBrains environment files](#jetbrains-environment-files). They add up: the list of environments shows the ones from all three.
+
+The file `.rest-client/environment.json` that appears in a project with `"rest-client.dataLocation": "workspace"` is none of them. The extension writes it, with the name of the environment selected in the editor, for [the terminal runner](../tools/runner.md) to use the same one; what you write in it is replaced. `rest-client.dataLocation` says where the history, the cookies and the saved responses are kept, not where variables are defined.
 
 ## Environment Variables
 
@@ -46,6 +58,29 @@ Authorization: {{token}}
 ## JetBrains environment files
 
 Environments live next to the file, in `http-client.env.json` (shared) and `http-client.private.env.json` (yours, in `.gitignore`, wins).
+
+Each key is an environment, and its value the variables of that environment:
+
+```json
+{
+    "dev": {
+        "host": "localhost:3000",
+        "token": "dev-token"
+    },
+    "prod": {
+        "host": "api.example.com"
+    }
+}
+```
+
+- **Where the file goes.** In the folder of the `.http` file or in any folder above it, up to the workspace folder. The search stops at the first folder that has either of the two files: one at the root of the project serves every `.http` file below it, and a folder with its own file uses that one instead, not both.
+- **The private file.** `http-client.private.env.json` has the same shape and sits in the same folder. For a variable that is in both, the private one wins, so the shared file can go to git with the names and the private one keeps the keys.
+- **Choosing one.** The environments of the file are in the same list as the ones of the settings, marked *from http-client.env.json*. With `No Environment` selected nothing from the file is used.
+- **With the settings.** When the selected environment is also in `rest-client.environmentVariables`, both apply, and for a variable that is in both the file wins. The `$shared` environment of the settings still applies underneath.
+- **Values that are not text.** A number or a boolean is used as it is written; an object or a list, as JSON on one line.
+- **A file that does not parse.** A warning says so and the request goes on with what could be read.
+
+The terminal runner reads the same files: `--env dev` takes `dev` from them.
 
 With `"rest-client.showEnvironmentInCodeLensTitle": true`, the link above each request names the environment it will go to (*Send Request on prod*), in `.http` files and in Markdown alike.
 
