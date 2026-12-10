@@ -192,33 +192,50 @@ jobs:
           else
             npx --yes ovsx@1.2.0 publish "restclient-${TAG}.vsix" -p "$OVSX_PAT"
           fi
-      # Two things about this step.
+      # Two ways in, and the step needs only one of them.
       #
-      # NPM_TOKEN is deliberately absent from the guard above: the runner on npm
-      # is a convenience, and a missing token there should not mark a release
-      # that did reach both extension stores as failed. It warns instead.
+      # Trusted publishing (OIDC): with `id-token: write` granted to this job and
+      # `release-please.yml` registered as a trusted publisher of the package on
+      # npmjs.com, `npm publish` authenticates as the workflow, and npm tries
+      # that before any token. It needs npm >= 11.5.1 and Node >= 22.14; Node 22
+      # ships npm 10.x, hence the upgrade. npm has announced that publishing
+      # directly with a granular token ends in January 2027
+      # (docs.npmjs.com/about-access-tokens), so this is the way that stays.
+      # A new trusted publisher expires unless its first publish succeeds within
+      # two days of being created; after that publish it stays
+      # (docs.npmjs.com/trusted-publishers). So it is created right before the
+      # first release that uses it, and the attestation described below is
+      # what says that release did publish through it.
       #
-      # npm is upgraded because trusted publishing (OIDC) needs npm >= 11.5.1 and
-      # Node 22 ships 10.x. With `id-token: write` granted and a trusted publisher
-      # configured for the package on npmjs.com, `npm publish` authenticates with
-      # the GitHub identity and NODE_AUTH_TOKEN is never used. That is the endgame:
-      # npm is removing direct publishing with bypass-2FA tokens in January 2027.
-      # Until the publisher is configured the token below is what actually runs.
+      # NPM_TOKEN: handed over when the secret exists, for as long as it does.
+      #
+      # With neither, `npm publish` fails (ENEEDAUTH) and so does the job. It
+      # used to skip npm with a warning when there was no token, which would
+      # have gone on skipping it, in green, the day the token was removed
+      # (#101). The step is the last one, so both stores are published by then,
+      # and re-running the failed job once npm is fixed skips what is there.
+      #
+      # A green step does not say which of the two worked: npm falls back to the
+      # token without a word. A version published through OIDC carries a
+      # provenance attestation (`npm view <package>@<version> dist.attestations`);
+      # that is what to look at before removing the secret.
       - name: npm (skipped if this version is already there)
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          VER="${TAG#v}"
+          # The version prepare-npm.mjs publishes. Never empty: `npm view` of a
+          # name with no version answers with the latest one, and the step
+          # would report it as already there.
+          VER="$(node -p "require('./package.json').version || ''")"
+          : "${VER:?package.json has no version}"
+          trap 'rm -f "$RUNNER_TEMP/npmrc"' EXIT
           npm install -g npm@latest
-          if [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "::warning::No NPM_TOKEN: @vscode-restclient/cli $VER is not going to npm. The rest of the release is unaffected."
-            exit 0
-          fi
           node scripts/prepare-npm.mjs
           if npm view "@vscode-restclient/cli@$VER" version >/dev/null 2>&1; then
             echo "npm already has $VER"
-          else
+          elif [ -n "$NODE_AUTH_TOKEN" ]; then
             printf '//registry.npmjs.org/:_authToken=%s\n' "$NODE_AUTH_TOKEN" > "$RUNNER_TEMP/npmrc"
             (cd npm && npm publish --access public --userconfig "$RUNNER_TEMP/npmrc")
-            rm -f "$RUNNER_TEMP/npmrc"
+          else
+            (cd npm && npm publish --access public)
           fi

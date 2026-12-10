@@ -1,17 +1,17 @@
 name: Release
 
-# Etiqueta vX.Y.Z sobre main -> comprueba, empaqueta, publica en Marketplace y
-# Open VSX, and attaches the .vsix to a GitHub release. Re-running it after a
+# A vX.Y.Z tag -> checks, packages, publishes to the Marketplace, Open VSX and
+# npm, and attaches the .vsix to a GitHub release. Re-running it after a
 # half-way failure is safe: a version already published is detected and skipped.
-# Secretos necesarios: VSCE_PAT (Azure DevOps), OVSX_PAT (open-vsx.org) y NPM_TOKEN
-# (token granular de npm con bypass 2FA; caduca el 2026-11-25).
+# Secrets it needs: VSCE_PAT (Azure DevOps) and OVSX_PAT (open-vsx.org). For npm,
+# trusted publishing (OIDC) or, while the secret exists, NPM_TOKEN: see the npm step.
 on:
   push:
     tags: ['v*.*.*']
 
 permissions:
   contents: write
-  id-token: write   # npm trusted publishing (OIDC), ver el paso de npm
+  id-token: write   # npm trusted publishing (OIDC), see the npm step
 
 jobs:
   release:
@@ -78,21 +78,32 @@ jobs:
           else
             npx --yes ovsx@1.2.0 publish "restclient-${GITHUB_REF_NAME}.vsix" -p "$OVSX_PAT"
           fi
+      # Same step as in release-please.yml, which explains it: trusted publishing
+      # (OIDC) first, NPM_TOKEN while the secret exists, a failure with neither.
+      # The audit keeps the two copies equal. For OIDC this workflow has to be a
+      # trusted publisher of its own on npmjs.com, next to `release-please.yml`
+      # (a package takes several). Register `release.yml` right before the
+      # first release it publishes to npm: a new trusted publisher expires
+      # unless its first publish succeeds within two days, and after that
+      # publish it stays. A run that finds the version already on npm publishes
+      # nothing, so it does not count.
       - name: npm (skipped if this version is already there)
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          VER="${GITHUB_REF_NAME#v}"
-          npm install -g npm@latest   # trusted publishing (OIDC) pide npm >= 11.5.1
-          if [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "::warning::No NPM_TOKEN: @vscode-restclient/cli $VER is not going to npm. The rest of the release is unaffected."
-            exit 0
-          fi
+          # The version prepare-npm.mjs publishes. Never empty: `npm view` of a
+          # name with no version answers with the latest one, and the step
+          # would report it as already there.
+          VER="$(node -p "require('./package.json').version || ''")"
+          : "${VER:?package.json has no version}"
+          trap 'rm -f "$RUNNER_TEMP/npmrc"' EXIT
+          npm install -g npm@latest
           node scripts/prepare-npm.mjs
           if npm view "@vscode-restclient/cli@$VER" version >/dev/null 2>&1; then
             echo "npm already has $VER"
-          else
+          elif [ -n "$NODE_AUTH_TOKEN" ]; then
             printf '//registry.npmjs.org/:_authToken=%s\n' "$NODE_AUTH_TOKEN" > "$RUNNER_TEMP/npmrc"
             (cd npm && npm publish --access public --userconfig "$RUNNER_TEMP/npmrc")
-            rm -f "$RUNNER_TEMP/npmrc"
+          else
+            (cd npm && npm publish --access public)
           fi
