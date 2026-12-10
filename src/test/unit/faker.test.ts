@@ -139,7 +139,12 @@ describe('faker: the completion list generated at build time (scripts/generate-f
         for (const example of examples) {
             const line = example.replace(/ \/\/.*$/, '');
             const output = substitute(line, {});
-            assert.ok(!output.includes('{{'), `left unreplaced: ${line}`);
+            // A variable the runner cannot resolve is left as it was (P-63),
+            // so the line coming back unchanged is what "unreplaced" means.
+            // Looking for `{{` in the output instead failed about once in two
+            // hundred runs: string.symbol and string.sample draw `{` like any
+            // other character.
+            assert.notStrictEqual(output, line, `left unreplaced: ${line}`);
         }
     });
 

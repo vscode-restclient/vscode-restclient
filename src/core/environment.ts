@@ -31,7 +31,8 @@ export function terminalEnvironment(root: string, currentFile?: string): Environ
 
 /**
  * Resolves a relative path against the root first and the directory of the
- * current .http file second, the order the README promises. Returns the first
+ * current .http file second, the order the user guide promises (Request Body,
+ * docs/guide/requests.md). Returns the first
  * candidate that exists, so a miss in the root no longer hides a hit next to the file.
  */
 export function resolveRelativePath(relativePath: string, environment: Pick<EnvironmentData, 'root' | 'currentFile'>): string | undefined {

@@ -497,17 +497,17 @@ for (const file of Object.keys(FILES)) {
         : `there are ${tests.total} (${tests.unit} + ${tests.integration})`);
 }
 ok('the unit tests that run are the ones written', Number(nUnit) === tests.unit, `${nUnit} running`);
-ok('promises 400 packages', read('docs/HTTPKEEPER.md').includes('400') && readme.includes('400'));
-ok('promises zero telemetry', read('docs/HTTPKEEPER.md').toLowerCase().includes('none') && readme.toLowerCase().includes('telemetry removed'));
-// The README is the reference: a setting that only the Settings editor knows
-// about is one nobody finds, and one the README still lists after it is gone
-// is one nobody can set.
+ok('promises 400 packages', read('docs/about.md').includes('400') && readme.includes('400') && read('README.es.md').includes('400'));
+ok('promises zero telemetry', read('docs/about.md').toLowerCase().includes('none') && readme.toLowerCase().includes('telemetry removed') && read('README.es.md').toLowerCase().includes('telemetría eliminada'));
+// The settings page of the site is the reference: a setting that only the
+// Settings editor knows about is one nobody finds, and one the page still
+// lists after it is gone is one nobody can set.
 const settings = Object.keys(pkg.contributes.configuration.properties);
-const listed = [...readme.matchAll(/^- `(rest-client\.[\w.]+)`:/gm)].map((m) => m[1]);
+const listed = [...read('docs/guide/settings.md').matchAll(/^- `(rest-client\.[\w.]+)`:/gm)].map((m) => m[1]);
 const unlisted = settings.filter((key) => !listed.includes(key));
-ok('every setting has its line in the list of the README', unlisted.length === 0, unlisted.join(', '));
+ok('every setting has its line on the settings page', unlisted.length === 0, unlisted.join(', '));
 const gone = listed.filter((key) => !settings.includes(key));
-ok('the README lists no setting that does not exist', gone.length === 0, gone.join(', '));
+ok('the settings page lists no setting that does not exist', gone.length === 0, gone.join(', '));
 // The descriptions shown in the Settings editor point at other settings by
 // name. Two of them named one that never existed, so the reader searched for
 // it and found nothing.
@@ -516,6 +516,87 @@ const strangers = ['package.nls.json', 'package.nls.es.json'].flatMap((file) =>
   Object.entries(JSON.parse(read(file))).flatMap(([key, text]) =>
     [...String(text).matchAll(/`#?(rest-client\.[\w.-]+)#?`/g)].filter((m) => !known.includes(m[1])).map((m) => `${m[1]} in ${key} of ${file}`)));
 ok('the texts of the manifest name no setting or command that does not exist', strangers.length === 0, strangers.join(', '));
+
+section('the documentation site');
+// GitHub Pages builds docs/ only after the merge, so a mistake there shows up
+// as a failed deployment on master. The CI builds the site; these checks catch
+// what a build does not: a broken link or a page lost from the navigation
+// still builds.
+// With docs/.nojekyll, Pages does not run Jekyll and serves docs/ as plain
+// files: the root is a 404 and every page is raw Markdown. The CI build does
+// not see it, since actions/jekyll-build-pages builds whatever it is given.
+ok('Pages runs Jekyll: there is no docs/.nojekyll', !fs.existsSync('docs/.nojekyll'));
+const siteConfig = read('docs/_config.yml');
+// Unpinned, the site changes whenever the theme does, with no commit of ours
+// to point at.
+ok('the theme is pinned to a version', /^remote_theme:\s*just-the-docs\/just-the-docs@v\d+\.\d+\.\d+\s*$/m.test(siteConfig));
+const excluded = (siteConfig.match(/^exclude:\n((?:\s+-.*\n?)*)/m)?.[1] ?? '')
+  .split('\n').map((l) => l.replace(/#.*/, '').replace(/^\s*-\s*/, '').trim().replace(/^(['"])(.*)\1$/, '$2').replace(/\/$/, '')).filter(Boolean);
+// Jekyll also takes a folder in exclude: everything under it is left out.
+const isExcluded = (f) => excluded.some((e) => f === e || f.startsWith(`${e}/`));
+const sitePages = fs.readdirSync('docs', { recursive: true })
+  .map((f) => f.split(path.sep).join('/'))
+  .filter((f) => f.endsWith('.md') && !f.split('/').some((part) => part.startsWith('_')) && !isExcluded(f))
+  .map((f) => {
+    const text = read(path.join('docs', f));
+    const front = text.match(/^---\n([\s\S]*?)\n---/)?.[1] ?? '';
+    const field = (name) => front.match(new RegExp(`^${name}:\\s*(.+?)\\s*$`, 'm'))?.[1].replace(/^(['"])(.*)\1$/, '$2');
+    return { file: f, text, title: field('title'), parent: field('parent'), grandParent: field('grand_parent') };
+  });
+// just-the-docs has no list of pages to compare with: it builds the navigation
+// from each page's front matter, and a `parent` that names no page, or names
+// two, silently drops the page from the navigation.
+ok('every page of the site has a title', sitePages.every((p) => p.title), sitePages.filter((p) => !p.title).map((p) => p.file).join(', '));
+const lostPages = sitePages.filter((p) => p.parent).filter((p) =>
+  sitePages.filter((q) => q.title === p.parent && (!p.grandParent || q.parent === p.grandParent)).length !== 1);
+ok('every parent in the navigation names exactly one page', lostPages.length === 0, lostPages.map((p) => `${p.file} → ${p.parent}`).join(', '));
+// Every command has its row on the commands page, written with its id, so a
+// command that is added, renamed or removed shows up here.
+const commandsPage = read('docs/guide/commands.md');
+const commandIds = pkg.contributes.commands.map((c) => c.command);
+const undocumented = commandIds.filter((c) => !commandsPage.includes(`(\`${c}\`)`));
+const strayCommands = [...commandsPage.matchAll(/\(`(rest-client\.[\w.-]+)`\)/g)].map((m) => m[1]).filter((c) => !commandIds.includes(c));
+ok('every command has its row on the commands page, and no other', undocumented.length === 0 && strayCommands.length === 0, [...undocumented, ...strayCommands.map((c) => `${c} does not exist`)].join(', '));
+// Pages builds with Jekyll 3, which reads every page as Liquid: `{{host}}` is
+// a Liquid variable that does not exist and comes out empty, with no error,
+// and `{{$guid}}` only a warning. A page that shows `{{…}}` or `{%…%}` keeps
+// it inside {% raw %} … {% endraw %}.
+const liquid = sitePages.filter((p) => /\{\{|\{%/.test(p.text.replace(/\{% raw %\}[\s\S]*?\{% endraw %\}/g, '')));
+ok('no page shows {{…}} that Liquid would replace', liquid.length === 0, liquid.map((p) => p.file).join(', '));
+// Links between pages are written to the .md file, which jekyll-relative-links
+// turns into the page's URL; one to a file that is gone builds fine and 404s.
+// So does a file that exists but is not published: Pages publishes docs/ only,
+// so `../README.md` from the home page is a 404, and so is a file in exclude
+// or one Jekyll skips (a name starting with _ or .). A link from the root
+// (`/guide/`) misses the /vscode-restclient prefix the site is served under,
+// so it counts as broken too. Both forms of link are read: inline and
+// reference definitions (`[x]: page.md`), but not footnotes (`[^1]: text`).
+// jekyll-relative-links (0.6.1 in the image Pages uses) only rewrites the
+// plain forms: a link to a .md written with a title (`[x](page.md "t")`), in
+// angle brackets (`[x](<page.md>)`) or with a space after the `(` keeps its
+// .md in the built page, which the site does not publish, so it is a 404
+// whatever the file. A picture is not rewritten anyway and resolves.
+const linkTargets = (text) => {
+  const prose = text.replace(/^```[\s\S]*?^```/gm, '');
+  return [
+    ...[...prose.matchAll(/\]\((\s*)(?:<([^>]+)>|([^)\s]+))([^)]*)\)/g)]
+      .map((m) => ({ target: m[2] ?? m[3], plain: !m[1] && !m[2] && !m[4].trim() })),
+    ...[...prose.matchAll(/^ {0,3}\[(?!\^)[^\]]+\]:\s*(?:<([^>]+)>|(\S+))(.*)$/gm)]
+      .map((m) => ({ target: m[1] ?? m[2], plain: !m[1] && !m[3].trim() })),
+  ];
+};
+const published = (target) => {
+  if (target.startsWith('/') || target.split('/').includes('..') || !fs.existsSync(path.join('docs', target))) return false;
+  return !isExcluded(target.replace(/\/$/, '')) && !target.split('/').some((part) => part.startsWith('_') || part.startsWith('.'));
+};
+const brokenLinks = sitePages.flatMap((p) =>
+  linkTargets(p.text)
+    .map(({ target, plain }) => ({ target: target.split('#')[0], plain }))
+    .filter(({ target }) => target && !/^[a-z][\w+.-]*:/i.test(target))
+    .filter(({ target, plain }) => (!plain && target.endsWith('.md'))
+      || !published(target.startsWith('/') ? target : path.posix.normalize(path.posix.join(path.posix.dirname(p.file), target))))
+    .map(({ target, plain }) => `${p.file} → ${target}${plain ? '' : ' (not rewritten by jekyll-relative-links: write it as a plain link)'}`));
+ok('every relative link between pages leads to a published file of the site', brokenLinks.length === 0, brokenLinks.join(', '));
 
 console.log(`\n===== ${failures} failures`);
 process.exit(failures ? 1 : 0);

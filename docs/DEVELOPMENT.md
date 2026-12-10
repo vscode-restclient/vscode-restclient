@@ -50,7 +50,7 @@ src/
   test/localServers.ts    HTTP/HTTPS/mTLS test servers shared by both suites
 webview/                  the response panel's JavaScript (not type-checked; see the contract below)
 scripts/                  audit, e2e tests, notices, l10n check, demo, triage of the original's PRs
-docs/                     this file, HTTPKEEPER.md (what the fork adds), triage results
+docs/                     the documentation site (Jekyll, built by Pages), this file, triage results
 npm/                      package.json of the npm package (just the runner)
 action.yml                the GitHub Action
 l10n/, package.nls*.json  English and Spanish strings
@@ -159,7 +159,7 @@ groups are:
   have a time limit, 5 minutes unless one sets its own: past it the audit
   stops waiting and counts a failure.
 - **Promises are counted, not believed.** The number of tests in `README.md`,
-  `docs/HTTPKEEPER.md`, `docs/HTTPKEEPER.es.md` and this file must never
+  `README.es.md`, `docs/about.md` and this file must never
   exceed the `it(` calls that exist (a floor: a PR that adds tests leaves the
   docs alone, the release PR brings them to the exact count, see below). Each
   number is wrapped in `<!-- tests:total -->`, `<!-- tests:unit -->` or
@@ -167,17 +167,36 @@ groups are:
   it can be reworded freely; `FILES` in `scripts/test-counts.mjs` lists the
   documents and the numbers each one states. "400 packages" and "no
   telemetry" must still be stated. Every setting of the manifest has its line
-  in the list of `README.md`, and that list names no setting that is gone.
+  on `docs/guide/settings.md`, and that page names no setting that is gone.
   The texts of `package.nls*.json` name no setting or command that does not
   exist.
+- **The documentation site.** There is no `docs/.nojekyll`, which would make
+  Pages serve `docs/` as plain files without running Jekyll (the CI build
+  does not see it). The theme is pinned to a version; no page shows `{{…}}`
+  outside `{% raw %}`, since Jekyll 3 reads pages as Liquid and empties it
+  without an error; every command of `package.json` has its row on
+  `docs/guide/commands.md`, and that page names no other; every page
+  has a `title`; every `parent` names exactly one page (just-the-docs builds
+  the navigation from front matter, and a wrong `parent` silently drops the
+  page from it); every relative link between pages leads to a file the site
+  publishes, whether written inline or as a reference definition: inside
+  `docs/` (Pages publishes nothing else), not in `exclude` (a file or a
+  folder), no part of its path starting with `_` or `.`, and not starting
+  with `/`, which would miss the `/vscode-restclient` prefix. A link to a
+  `.md` must be written plain: with a title, in angle brackets or with a
+  space after the `(`, jekyll-relative-links leaves the `.md` in the page
+  and the link is a 404. The
+  `site` job of `ci.yml` builds the site the way Pages does, so a broken
+  front matter or a Liquid error fails the pull request instead of the
+  deployment.
 
 ### If you change X, the audit expects Y
 
 | You | Then |
 | --- | --- |
 | add or bump a production dependency | `node scripts/generate-notices.mjs` and commit `THIRD-PARTY-NOTICES.txt` |
-| add, rename or remove a command | `package.json`, both `package.nls*.json`, `commandIds.test.ts`, and the count in the audit |
-| add, rename or remove a setting | its line in the settings list of `README.md`, and the descriptions in `package.nls*.json` that name it |
+| add, rename or remove a command | `package.json`, both `package.nls*.json`, `commandIds.test.ts`, the count in the audit, and its row in `docs/guide/commands.md` |
+| add, rename or remove a setting | its line in `docs/guide/settings.md`, and the descriptions in `package.nls*.json` that name it |
 | add a test | nothing in the docs: after every push to `master`, the `test-counts` job of `release-please.yml` counts the tests there and writes the numbers on the release PR |
 | remove tests | `npm run test-counts` if the docs now promise more than exist |
 | add a `postMessage` between the extension and the webview | a line in `CONTRACT` in `scripts/audit.mjs` |
@@ -188,6 +207,7 @@ groups are:
 | start a process in `test-cli.mjs` or `test-mcp.mjs` | `start` of `scripts/test-children.mjs`, not `spawn`: it must not be left running when the test fails |
 | invoke `vsce` or `ovsx` in a workflow | pin the version |
 | bump `@faker-js/faker` | `npm run generate:faker` and commit `src/utils/static/fakerPaths.json`, the `{{$faker ` completion list |
+| add a page to the site | a `title`, a `parent` that is the `title` of one page, links to other pages as relative paths to their `.md`, and to pictures under `docs/`, never outside it; a file of `docs/` that is not a page goes in `exclude` of `docs/_config.yml` |
 | change a setting's default for the runner | `src/cli/minimalSettings.ts`, which deliberately reads nothing from disk |
 
 ## Tests
@@ -213,13 +233,23 @@ fix; the PR says which one.
 
 ## Documentation
 
-- `README.md` is the original REST Client reference, kept whole so eight years
-  of links and answers keep working, plus what the fork adds at the top. The
-  audit checks that it names and links the original.
-- `docs/HTTPKEEPER.md` (and `.es.md`) describe what the fork adds, with the
-  votes behind each feature. Its figures are checked by the audit.
+- `README.md` is the front page, shown by the Marketplace and in VS Code: a
+  quick start, what is new since 0.25.1, migrating, credit. Its links are
+  absolute, since the Marketplace renders it. It links Huachao Mao's original
+  README, which describes 0.25.1 and keeps the old anchors; the audit checks
+  that it names and links the original. `README.es.md` is its Spanish
+  version (left out of the package: the Marketplace renders only
+  `README.md`); the two link each other.
+- `docs/HTTPKEEPER.md` (and `.es.md`) only say where their content went:
+  the CHANGELOG, published READMEs and issues link to them. Why the fork
+  exists, its figures and the votes are on `docs/about.md`, whose figures
+  are checked by the audit.
 - `docs/` is excluded from the package; it exists for the repository and the
-  GitHub Pages site.
+  GitHub Pages site. The site is Jekyll with the just-the-docs theme
+  (`docs/_config.yml`), built by Pages from `docs/` on `master`: English
+  pages at the root, a translation in `docs/<language>/` with the same tree.
+  To build it locally the way Pages does, run the image of
+  `actions/jekyll-build-pages` (no `Gemfile` is kept).
 - The `.http` syntax for what the fork adds, in short:
   - `import ./other.http` (bare or quoted path, relative to the file): the
     file's `@variables` and named requests become available.
