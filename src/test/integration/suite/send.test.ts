@@ -262,7 +262,9 @@ describe('Rest Client · preview', () => {
         await esperar(250);
       }
       assert.ok(panelHasTheFocus(), `${path}: the response panel did not take the focus`);
-      // It speaks again when it takes the focus: time for that to arrive.
+      // The answer is already in `said`: rendering gave it, and the test does
+      // not depend on this wait. It only gives what the panel says again on
+      // taking the focus a chance to be heard, so a wrong word there is caught too.
       await esperar(500);
       return [...said];
     };
