@@ -135,7 +135,7 @@ describe('Rest Client · data location and per-window environment', () => {
     const mark = `shared-mark-${Date.now()}`;
     await send({ content: `GET ${BASE}/echo/${mark}\n` }, `/echo/${mark}`);
     // <user-data-dir>/User/globalStorage/<extension id>; the user data dir is the one the runner passes.
-    const globalStorage = path.resolve(__dirname, '../../../../.vscode-test/user-data/User/globalStorage');
+    const globalStorage = path.join(process.env.RC_TEST_USER_DATA!, 'User', 'globalStorage');
     const folders = fs.readdirSync(globalStorage).filter((name) => name.toLowerCase() === 'vscode-restclient.restclient');
     assert.strictEqual(folders.length, 1, fs.readdirSync(globalStorage).join(', '));
     const history = await contentWith(path.join(globalStorage, folders[0], 'history.json'), mark);

@@ -23,7 +23,13 @@ async function main(): Promise<void> {
   // user's settings.json. VS Code does not let the API write them if no
   // installed extension declares the section, so the only faithful way to test
   // the inheritance is to have them in place beforehand.
-  const userDir = path.join(root, '.vscode-test', 'user-data', 'User');
+  // RC_VSCODE_VERSION=1.81.0 runs the suite on that VS Code instead of the
+  // latest stable one: `engines.vscode` in the manifest promises a version, and
+  // this is the way to see whether the promise holds. Each version keeps its
+  // own user data: an older VS Code does not open what a newer one wrote.
+  const version = process.env.RC_VSCODE_VERSION || undefined;
+  const userData = path.join(root, '.vscode-test', version ? `user-data-${version}` : 'user-data');
+  const userDir = path.join(userData, 'User');
   fs.mkdirSync(userDir, { recursive: true });
   fs.writeFileSync(
     path.join(userDir, 'settings.json'),
@@ -38,12 +44,13 @@ async function main(): Promise<void> {
 
   try {
     await runTests({
+      version,
       extensionDevelopmentPath: root,
       extensionTestsPath: path.resolve(__dirname, './suite/index'),
-      launchArgs: [tmp, `--user-data-dir=${path.join(root, '.vscode-test', 'user-data')}`, '--disable-extensions'],
+      launchArgs: [tmp, `--user-data-dir=${userData}`, '--disable-extensions'],
       // The extension's own state (selected environment, history, cookies)
       // goes to a folder of the run, never to the real ~/.rest-client.
-      extensionTestsEnv: { RC_TEST_PORT: port, RC_TEST_ONLY: process.env.RC_TEST_ONLY ?? '', VSC_REST_CLIENT_HOME: home },
+      extensionTestsEnv: { RC_TEST_PORT: port, RC_TEST_ONLY: process.env.RC_TEST_ONLY ?? '', RC_TEST_USER_DATA: userData, VSC_REST_CLIENT_HOME: home },
     });
   } finally {
     serverProcess.kill();
