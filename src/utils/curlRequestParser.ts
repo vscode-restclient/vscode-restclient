@@ -7,6 +7,11 @@ import { base64, hasHeader } from './misc';
 import { parseRequestHeaders, resolveRequestBodyPath } from './requestParserUtil';
 
 const yargsParser = require('yargs-parser');
+// `require` brings the CommonJS build of yargs-parser, whose export is the
+// function itself. Its ES build has it under `default`, and that is what this
+// file asked for: `default` was not there, and no cURL command could be sent.
+// Whichever build the bundler picks, this is the function.
+const parseArguments: (text: string) => any = typeof yargsParser === 'function' ? yargsParser : yargsParser.default;
 
 const DefaultContentType: string = 'application/x-www-form-urlencoded';
 
@@ -21,7 +26,7 @@ export class CurlRequestParser implements RequestParser {
         requestText = requestText
             .replace(/(-X)(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS|CONNECT|TRACE|LOCK|UNLOCK|PROPFIND|PROPPATCH|COPY|MOVE|MKCOL|MKCALENDAR|ACL|SEARCH|QUERY)/, '$1 $2')
             .replace(/(-I|--head)(?=\s+)/, '-X HEAD');
-        const parsedArguments = yargsParser.default(requestText);
+        const parsedArguments = parseArguments(requestText);
 
         // parse url
         let url = parsedArguments._[1];

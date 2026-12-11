@@ -84,6 +84,38 @@ describe('Rest Client · real requests', () => {
     });
   });
 
+  // No cURL command could be sent: the parser called `default` on a module
+  // that does not have it, and Send Request ended in a TypeError. Nothing sent
+  // one in these tests, so nothing noticed.
+  describe('cURL commands', () => {
+    it('P-115 · a cURL command with only a URL is sent as a GET', async () => {
+      const t = await send(`curl ${BASE}/curl-get\n`, '/curl-get');
+      assert.ok(t.includes('HTTP/1.1 200'), `no 200 in:\n${t.slice(0, 200)}`);
+      assert.ok(/"method":\s*"GET"/.test(t), `did not arrive as GET:\n${t.slice(0, 400)}`);
+    });
+
+    it('P-115 · -X, -H and -d give the method, the headers and the body', async () => {
+      const t = await send(
+        `curl -X PUT -H 'X-Test: from-curl' -H 'Content-Type: application/json' -d '{"a":1}' ${BASE}/curl-put\n`,
+        '/curl-put',
+      );
+      assert.ok(/"method":\s*"PUT"/.test(t), `did not arrive as PUT:\n${t.slice(0, 400)}`);
+      assert.ok(/"header":\s*"from-curl"/.test(t), `the header did not arrive:\n${t.slice(0, 400)}`);
+      assert.ok(t.includes('{\\"a\\":1}'), `the body did not arrive:\n${t.slice(0, 400)}`);
+    });
+
+    it('P-115 · -d without -X makes it a POST, and a command over several lines is one command', async () => {
+      const t = await send(`curl ${BASE}/curl-data \\\n  -d 'a=1&b=2'\n`, '/curl-data');
+      assert.ok(/"method":\s*"POST"/.test(t), `did not arrive as POST:\n${t.slice(0, 400)}`);
+      assert.ok(/"received":\s*"a=1&b=2"/.test(t), `the body did not arrive:\n${t.slice(0, 400)}`);
+    });
+
+    it('P-115 · -u becomes Basic authentication', async () => {
+      const t = await send(`curl -u user:pass ${BASE}/echo/curl-user\n`, '/echo/curl-user');
+      assert.ok(/"authorization":\s*"Basic dXNlcjpwYXNz"/.test(t), `no Basic authorization in:\n${t.slice(0, 400)}`);
+    });
+  });
+
   describe('responses other than 200', () => {
     // The marks carry the whole path on purpose: a bare "404" or "500" matches
     // the duration or the size of an earlier response (the panel is reused),
