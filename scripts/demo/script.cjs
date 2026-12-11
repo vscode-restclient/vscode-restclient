@@ -74,10 +74,15 @@ exports.run = async () => {
     await wait(3000);
 
     // --- 4. The same file, running in the terminal -------------------------
+    // The prompt is fixed: the one PowerShell shows by default is the full path
+    // of the folder, which carries the name of whoever records
+    // (C:\Users\<name>\AppData\…), and these shots are public.
     const term = vscode.window.createTerminal({
         name: 'restclient',
         cwd: vscode.workspace.workspaceFolders[0].uri.fsPath,
         env: { DEMO_PUERTO: PORT },
+        shellPath: 'powershell.exe',
+        shellArgs: ['-NoLogo', '-NoExit', '-Command', "function prompt { 'PS C:\\demo> ' }"],
     });
     term.show(false);
     await wait(1200);
