@@ -12,9 +12,12 @@ export interface HostCertificateMatch<T> {
     value: T;
 }
 
+const CERTIFICATES_SETTING = 'rest-client.certificates';
+const OIDC_CERTIFICATES_SETTING = 'rest-client.oidcCertificates';
+
 export class HostCertificateConflictError extends Error {
-    public constructor(public readonly keys: readonly string[]) {
-        super(`Conflicting entries in rest-client.certificates: ${keys.map(key => JSON.stringify(key)).join(', ')}. Case-equivalent keys must have identical cert, key, pfx and passphrase settings.`);
+    public constructor(public readonly keys: readonly string[], public readonly setting: string = CERTIFICATES_SETTING) {
+        super(`Conflicting entries in ${setting}: ${keys.map(key => JSON.stringify(key)).join(', ')}. Case-equivalent keys must have identical cert, key, pfx and passphrase settings.`);
         this.name = 'HostCertificateConflictError';
     }
 }
@@ -80,8 +83,47 @@ export function findHostCertificate<T extends HostCertificateSettings>(
     return { key: keys[0], value };
 }
 
-function sameCertificate(a: HostCertificateSettings, b: HostCertificateSettings): boolean {
-    return a.cert === b.cert && a.key === b.key && a.pfx === b.pfx && a.passphrase === b.passphrase;
+/**
+ * The certificate of the local server that receives the OIDC callback, among
+ * the entries of `rest-client.oidcCertificates` (#26). The keys follow the
+ * rules of `rest-client.certificates`: any case, `*.` and `**.`.
+ *
+ * What is matched is the `callbackDomain` of the variable, alone. The port the
+ * server listens on plays no part, because a key was never written with one:
+ * `local.example.com` has to go on matching whatever `callbackPort` says. So a
+ * key with a numeric port matches nothing here, and `:*` adds nothing.
+ *
+ * Someone who knows `rest-client.certificates` will write the port, as there:
+ * `onKeyWithPort` hears of every such key, so that the caller can say why it
+ * is not used instead of leaving it at "no certificate found".
+ *
+ * Entries in conflict throw, as in `findHostCertificate`, and the error names
+ * this setting.
+ */
+export function findCallbackCertificate<T extends HostCertificateSettings>(
+    callbackDomain: string,
+    oidcCertificates: { [key: string]: T },
+    onInvalidKey?: (key: string) => void,
+    onKeyWithPort?: (key: string) => void
+): HostCertificateMatch<T> | undefined {
+    if (onKeyWithPort) {
+        Object.keys(oidcCertificates).filter(key => /:[0-9]+$/.test(key)).forEach(key => onKeyWithPort(key));
+    }
+    try {
+        return findHostCertificate(`https://${callbackDomain}`, oidcCertificates, onInvalidKey);
+    } catch (error) {
+        if (error instanceof HostCertificateConflictError) {
+            throw new HostCertificateConflictError(error.keys, OIDC_CERTIFICATES_SETTING);
+        }
+        throw error;
+    }
+}
+
+// A key may hold `null` in the settings: here it compares as an entry with
+// nothing in it instead of throwing. What a `null` match means is for each
+// caller to say.
+function sameCertificate(a: HostCertificateSettings | null, b: HostCertificateSettings | null): boolean {
+    return a?.cert === b?.cert && a?.key === b?.key && a?.pfx === b?.pfx && a?.passphrase === b?.passphrase;
 }
 
 function parseKey(key: string): ParsedKey | undefined {

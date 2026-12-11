@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 import {
-    findHostCertificate, HostCertificateConflictError, HostCertificateSettings, HOST_CERTIFICATE_KEY_PATTERN
+    findCallbackCertificate, findHostCertificate, HostCertificateConflictError, HostCertificateSettings, HOST_CERTIFICATE_KEY_PATTERN
 } from '../../core/hostCertificateMatcher';
 
 function match(requestUrl: string, keys: string[]): string | undefined {
@@ -253,6 +253,104 @@ describe('host certificate matching', () => {
             for (const key of ['Foo.COM', 'my_host', '[::1]:8443', '[::1]:*', '*.EXAMPLE.com:443', '**.example.com:*', 'foo.com:*']) {
                 assert.strictEqual(schema.test(key), true, key);
             }
+        });
+    });
+
+    // #26: rest-client.oidcCertificates looked its key up as written, so the
+    // wildcards and the free case of rest-client.certificates never matched there.
+    describe('the certificate of the OIDC callback server', () => {
+        const callback = (domain: string, keys: string[]): string | undefined => {
+            const certificates: Record<string, HostCertificateSettings> = {};
+            for (const key of keys) {
+                certificates[key] = {};
+            }
+            return findCallbackCertificate(domain, certificates)?.key;
+        };
+
+        it('P-114 · a key matches the callbackDomain whatever the case of either', () => {
+            assert.strictEqual(callback('local.example.com', ['local.example.com']), 'local.example.com');
+            assert.strictEqual(callback('local.example.com', ['LOCAL.Example.com']), 'LOCAL.Example.com');
+            assert.strictEqual(callback('Local.Example.COM', ['local.example.com']), 'local.example.com');
+            assert.strictEqual(callback('local.example.com', ['other.example.com']), undefined);
+        });
+
+        it('P-114 · the wildcards of rest-client.certificates, with their precedence', () => {
+            assert.strictEqual(callback('local.example.com', ['*.example.com']), '*.example.com');
+            assert.strictEqual(callback('local.example.com', ['*.EXAMPLE.com']), '*.EXAMPLE.com');
+            assert.strictEqual(callback('a.local.example.com', ['*.example.com']), undefined);
+            assert.strictEqual(callback('a.local.example.com', ['**.example.com']), '**.example.com');
+            assert.strictEqual(callback('example.com', ['*.example.com', '**.example.com']), undefined);
+            assert.strictEqual(callback('local.example.com', ['**.example.com', '*.example.com', 'local.example.com']), 'local.example.com');
+            assert.strictEqual(callback('local.example.com', ['**.example.com', '*.example.com']), '*.example.com');
+        });
+
+        it('P-114 · a key with a port: a number matches nothing, and :* adds nothing', () => {
+            assert.strictEqual(callback('local.example.com', ['local.example.com:7777']), undefined);
+            assert.strictEqual(callback('local.example.com', ['*.example.com:7777']), undefined);
+            assert.strictEqual(callback('local.example.com', ['local.example.com:*']), 'local.example.com:*');
+            assert.strictEqual(callback('local.example.com', ['*.example.com:*']), '*.example.com:*');
+        });
+
+        it('P-114 · every key written with a port is told apart, so that the caller can say why it is not used', () => {
+            const withPort: string[] = [];
+            const found = findCallbackCertificate('local.example.com', {
+                'local.example.com:7777': {}, '*.example.com:8443': {}, 'other.example.com': {}, 'local.example.com:*': {}
+            }, undefined, key => withPort.push(key));
+            assert.deepStrictEqual(withPort, ['local.example.com:7777', '*.example.com:8443']);
+            assert.strictEqual(found?.key, 'local.example.com:*');
+        });
+
+        it('P-114 · a domain that can be a host name still finds the key written exactly like it', () => {
+            for (const domain of ['localhost', 'my_host', 'local.example.com', 'LOCAL.example.com', 'a-b.example.com', 'example.com.', '127.0.0.1']) {
+                assert.strictEqual(callback(domain, [domain]), domain, domain);
+            }
+            // What cannot be the host of a URL finds nothing, although the variable
+            // lets it be written: no browser could have reached such a callback.
+            for (const domain of ['host/path', 'a|b', 'dev.1']) {
+                assert.strictEqual(callback(domain, [domain]), undefined, domain);
+            }
+        });
+
+        it('P-114 · a key set to null gives a match with nothing in it, and does not throw', () => {
+            const certificates = { 'local.example.com': null } as unknown as Record<string, HostCertificateSettings>;
+            assert.deepStrictEqual(findCallbackCertificate('local.example.com', certificates), { key: 'local.example.com', value: null });
+            assert.deepStrictEqual(findCallbackCertificate('LOCAL.example.com', { ...certificates, 'LOCAL.example.com': {} }), { key: 'LOCAL.example.com', value: {} });
+        });
+
+        it('P-114 · case-equivalent keys that differ are a conflict, and the error names rest-client.oidcCertificates', () => {
+            assert.ok(findCallbackCertificate('local.example.com', {
+                'local.example.com': { cert: 'a.crt', key: 'a.key' }, 'LOCAL.example.com': { cert: 'a.crt', key: 'a.key' }
+            }));
+            assert.throws(() => findCallbackCertificate('local.example.com', {
+                'local.example.com': { cert: 'a.crt' }, 'LOCAL.example.com': { cert: 'b.crt' }
+            }), (error: unknown) => {
+                assert.ok(error instanceof HostCertificateConflictError);
+                assert.deepStrictEqual(error.keys, ['LOCAL.example.com', 'local.example.com']);
+                assert.strictEqual(error.setting, 'rest-client.oidcCertificates');
+                assert.ok(error.message.startsWith('Conflicting entries in rest-client.oidcCertificates: '), error.message);
+                return true;
+            });
+            // And the one of rest-client.certificates still names its own setting.
+            assert.throws(() => findHostCertificate('https://foo.com/', { 'foo.com': { cert: 'a.crt' }, 'FOO.com': { cert: 'b.crt' } }),
+                (error: unknown) => error instanceof HostCertificateConflictError
+                    && error.setting === 'rest-client.certificates'
+                    && error.message.startsWith('Conflicting entries in rest-client.certificates: '));
+        });
+
+        it('P-114 · an invalid wildcard key is reported and ignored, and one without * is not validated', () => {
+            const reported: string[] = [];
+            const found = findCallbackCertificate('local.example.com', {
+                'local*.example.com': {}, 'https://local.example.com': {}, '*.example.com': {}
+            }, key => reported.push(key));
+            assert.strictEqual(found?.key, '*.example.com');
+            assert.deepStrictEqual(reported, ['local*.example.com']);
+        });
+
+        it('P-114 · the settings schema validates the keys of rest-client.oidcCertificates with the same pattern', () => {
+            const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../package.json'), 'utf8'));
+            const names = manifest.contributes.configuration.properties['rest-client.oidcCertificates'].propertyNames;
+            assert.strictEqual(names.pattern, HOST_CERTIFICATE_KEY_PATTERN);
+            assert.strictEqual(names.patternErrorMessage, '%cfg.oidcCertificates.invalidKey%');
         });
     });
 

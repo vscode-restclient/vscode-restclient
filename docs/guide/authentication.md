@@ -80,7 +80,7 @@ Error messages do not contain certificate values or passphrases.
 Wildcards must be a whole leading label (`*.` or `**.`), a port (`:*`), or both.
 Invalid wildcard keys such as `foo*.example.com` or `a.*.example.com` are flagged by the settings schema, ignored when sending, and logged as an error once per key per session to the REST output channel, without a popup.
 Wildcard keys take the punycode form of internationalized names (`*.xn--mnchen-3ya.de`, not `*.münchen.de`), because the host is punycoded before matching.
-Keys without `*` are not validated. These rules do not change `rest-client.oidcCertificates`.
+Keys without `*` are not validated.
 
 - `cert`: Path of public x509 certificate
 - `key`: Path of private key
@@ -111,6 +111,25 @@ Or if you have certificate in `PFX` or `PKCS12` format, setting code can be like
     }
 }
 ```
+
+### The certificate of the OIDC callback server
+
+`rest-client.oidcCertificates` holds the certificate of the local server that receives the callback of `{{$oidcAccessToken}}`, with the same four fields. Its keys are matched against the `callbackDomain` given in the variable as the keys above are against a host: in any case, and with `*.` and `**.`, with the same precedence.
+
+```json
+"rest-client.oidcCertificates": {
+    "*.example.com": {
+        "cert": "/Users/demo/Certificates/local.crt",
+        "key": "/Users/demo/Keys/local.key"
+    }
+}
+```
+
+One thing differs from `rest-client.certificates`: **a key has no port.** A `callbackDomain` has none, so the key is written without one, and a key with a numeric port matches nothing here.
+
+As there, case-equivalent keys that are the best match for the domain and name different certificates are a conflict: the request fails with an error naming those keys, before the browser is opened. An invalid wildcard key is ignored, and logged once per key per session to the REST-OIDC output channel.
+
+A domain for which no entry gives a certificate gets a warning and a server over plain HTTP. The warning names the keys written with a port, when there are any.
 
 ## Azure Active Directory(Azure AD)
 

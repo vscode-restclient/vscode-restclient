@@ -8,10 +8,11 @@ import path from 'path';
 import sanitizeHtml from 'sanitize-html';
 import { SecureContextOptions } from 'tls';
 import { v4 as uuid } from 'uuid';
-import { env, Uri, window } from "vscode";
+import { env, l10n, Uri, window } from "vscode";
 import { IRestClientSettings, SystemSettings } from '../../models/configurationSettings';
 import { MemoryCache } from '../memoryCache';
 import { resolveRelativePath } from '../../core/environment';
+import { findCallbackCertificate, HostCertificateConflictError, HostCertificateSettings } from '../../core/hostCertificateMatcher';
 import { getCurrentHttpFilePath, getWorkspaceRootPath } from '../workspaceUtility';
 
 type ServerAuthorizationCodeResponse = {
@@ -39,6 +40,10 @@ type ServerAuthorizationCodeResponse = {
 export class CodeLoopbackClient {
   port: number = 0; // default port, which will be set to a random available port
   private server!: http.Server | https.Server;
+  /** Where the certificate of this server is, by its `callbackDomain`; nothing when no entry is for it. */
+  private certificatePaths: HostCertificateSettings | undefined;
+  /** The keys of the setting written with a port: none of them can be for this server. */
+  private keysWithPort: string[] = [];
 
   private constructor(private callbackDomain: string, port: number = 0) {
     this.port = port;
@@ -52,6 +57,9 @@ export class CodeLoopbackClient {
    */
   static async initialize(callbackDomain: string, preferredPort: number | undefined): Promise<CodeLoopbackClient> {
     const loopbackClient = new CodeLoopbackClient(callbackDomain);
+    // Looked up here, before the browser is opened: entries in conflict stop
+    // the sign-in now, not once the user has signed in and the callback fails.
+    loopbackClient.certificatePaths = loopbackClient.findCertificatePaths();
 
     if (preferredPort === 0 || preferredPort === undefined) {
       return loopbackClient;
@@ -100,10 +108,8 @@ export class CodeLoopbackClient {
         resolve({ url, ...authCodeResponse });
       };
 
-      const settings = SystemSettings.Instance as IRestClientSettings;
-
       try {
-        const certificates = this.getSslCertificate(settings);
+        const certificates = this.getSslCertificate();
         if (certificates && (certificates.cert && certificates.key || certificates.pfx)) {
           const options: SecureContextOptions = {
             cert: certificates?.cert,
@@ -140,10 +146,43 @@ export class CodeLoopbackClient {
     return authCodeListener;
   }
 
-  private getSslCertificate(settings: IRestClientSettings): SecureContextOptions | null {
-    const { cert: certPath, key: keyPath, pfx: pfxPath, passphrase } = settings.oidcCertificates[this.callbackDomain] ?? {};
-    if (!certPath && !keyPath && !pfxPath && this.callbackDomain) {
-      reportError(`No certificates found for ${this.callbackDomain} in settings.`);
+  /**
+   * The entry of rest-client.oidcCertificates for the `callbackDomain`. The keys
+   * are those of rest-client.certificates (#26): any case, `*.` and `**.`. As
+   * there, entries in conflict are an error and no other entry is used instead.
+   */
+  private findCertificatePaths(): HostCertificateSettings | undefined {
+    if (!this.callbackDomain) {
+      // No domain: the callback goes to http://localhost, and no certificate is looked up.
+      return undefined;
+    }
+    const settings = SystemSettings.Instance as IRestClientSettings;
+    try {
+      return findCallbackCertificate(
+        this.callbackDomain, settings.oidcCertificates,
+        key => warnInvalidCertificateKey(key),
+        key => this.keysWithPort.push(key))?.value ?? undefined;
+    } catch (ex) {
+      if (ex instanceof HostCertificateConflictError) {
+        const message = l10n.t('Conflicting entries in {0}: {1}. Case-equivalent keys must have identical cert, key, pfx and passphrase settings.', ex.setting, ex.keys.map(key => JSON.stringify(key)).join(', '));
+        remoteOutput.appendLine(`Error: ${message}`);
+        throw new Error(message);
+      }
+      throw ex;
+    }
+  }
+
+  private getSslCertificate(): SecureContextOptions | null {
+    if (!this.callbackDomain) {
+      return null;
+    }
+    const { cert: certPath, key: keyPath, pfx: pfxPath, passphrase } = this.certificatePaths ?? {};
+    if (!certPath && !keyPath && !pfxPath) {
+      // Whoever knows rest-client.certificates writes the port, as there: say why that key was not it.
+      const hint = this.keysWithPort.length > 0
+        ? ` A key of rest-client.oidcCertificates is written without a port: ${this.keysWithPort.map(key => JSON.stringify(key)).join(', ')} cannot match.`
+        : '';
+      reportError(`No certificates found for ${this.callbackDomain} in settings.${hint}`);
       return null;
     }
     try {
@@ -299,6 +338,17 @@ const reportError = (msg: string, ex: Error | null = null ) => {
   remoteOutput.appendLine(`Error: ${msg} Exception: ${ex?.message} Stack:${ex?.stack}`);
 };
 
+const warnedInvalidCertificateKeys = new Set<string>();
+
+/** Once per key and session, in the REST-OIDC channel and without a popup, as rest-client.certificates does in its own. */
+const warnInvalidCertificateKey = (key: string) => {
+  if (warnedInvalidCertificateKeys.has(key)) {
+    return;
+  }
+  warnedInvalidCertificateKeys.add(key);
+  remoteOutput.appendLine(`Error: Ignoring invalid key ${JSON.stringify(key)} in rest-client.oidcCertificates. A wildcard must be a leading "*." or "**." label.`);
+};
+
 interface TokenInformation {
   access_token: string;
   refresh_token: string;
@@ -416,9 +466,11 @@ export class OidcClient {
 
     remoteOutput.appendLine(`Login URI: ${uri.toString(true)}`);
 
-    const loopbackClient = await CodeLoopbackClient.initialize(this.callbackDomain, this.callbackPort);
+    let loopbackClient: CodeLoopbackClient | undefined;
 
     try {
+      // Inside the `try`: if it throws, what was noted above for this sign-in is still cleaned up.
+      loopbackClient = await CodeLoopbackClient.initialize(this.callbackDomain, this.callbackPort);
       await env.openExternal(uri);
       const callBackResp = await loopbackClient.listenForAuthCode();
       const codeExchangePromise = this._handleCallback(Uri.parse(callBackResp.url));
@@ -430,7 +482,7 @@ export class OidcClient {
       this._tokenInformation = resp as TokenInformation;
       return resp?.access_token;
     } finally {
-      loopbackClient.closeServer();
+      loopbackClient?.closeServer();
       this._pendingStates = this._pendingStates.filter(n => n !== stateId);
       this._codeVerfifiers.delete(stateId);
       this._scopes.delete(stateId);
