@@ -88,4 +88,13 @@ describe('Rest Client · outline of a .http file', () => {
     const symbols = await symbolsOf('### ----------\nGET /dashes\n\n### ==========\nGET /equals\n\n### * * * ###\nGET /stars\n\n### --- Órdenes ---\nGET /orders\n\n### 2\nGET /second\n');
     assert.deepStrictEqual(symbols.map((s) => s.name), ['GET /dashes', 'GET /equals', 'GET /stars', '--- Órdenes ---', '2']);
   });
+
+  // No cURL command could be parsed (see "cURL commands" in send.test.ts), and
+  // the outline parses every request without a name: one cURL command in a
+  // file left the whole file without outline.
+  it('P-115 · a cURL command is in the outline with its method and path, and so are the other requests of its file', async function () {
+    this.timeout(30000);
+    const symbols = await symbolsOf('GET https://api.example.com/first\n\n###\n\ncurl -d \'a=1\' https://api.example.com/second\n');
+    assert.deepStrictEqual(symbols.map((s) => s.name), ['GET /first', 'POST /second']);
+  });
 });
