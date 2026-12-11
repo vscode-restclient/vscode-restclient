@@ -132,6 +132,13 @@ groups are:
   server with `mcp --root`; the runner tests read `CLI_PATH` so the audit can
   point them at the published bundle; the test servers and their readers use
   the same JSON key for the port.
+- **A header is found whatever its spelling.** The headers of a request or a
+  response keep the spelling they were written or sent with (`Content-Type`
+  from one server, `content-type` from the next), so views, controllers,
+  providers and models have no `headers['Name']`, to read or to set: they
+  read through `getHeader` of `src/utils/misc.ts`, or through `contentType`.
+  The check looks for `headers[` followed by a quote, so a header reached
+  another way (`responseHeaders['Name']`, `headers.Name`) is not seen.
 - **Public API.** The 20 commands keep the `rest-client.` prefix (the exact
   list is frozen by `commandIds.test.ts`), the agent tools ask for
   confirmation and refuse files outside the workspace, the MCP server does not
@@ -197,6 +204,7 @@ groups are:
 | remove tests | `npm run test-counts` if the docs now promise more than exist |
 | change the Node that `ci.yml` tests | `engines.node` in `package.json` and in `npm/package.json`: the lowest version tested, written as `>=N`; a Node installed by a release workflow or by `action.yml` has to be one of the tested ones |
 | add a `postMessage` between the extension and the webview | a line in `CONTRACT` in `scripts/audit.mjs` |
+| read a header of a request or a response in a view, a controller, a provider or a model | `getHeader(headers, 'name')` or `contentType`, never `headers['Name']`: the spelling is whatever was sent. To set one, `hasHeader` or `removeHeader` first, for the same reason |
 | add a file the webview or the manifest loads | its path in the resources list, and make sure `.vscodeignore` lets it ship |
 | change the step that publishes to npm | the same step, word for word, in `release.yml` and in `release-please.yml`; it keeps a `npm publish` that takes no token file, has no `if:` or `continue-on-error:`, and has no `exit` at all, not even `exit 1` (to stop it, let a command fail or use `${VAR:?message}`) |
 | add a user-facing string | `vscode.l10n.t()` in code with both `l10n/bundle*.json`; `%key%` in the manifest with both `package.nls*.json` |

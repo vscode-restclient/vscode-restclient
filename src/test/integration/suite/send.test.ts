@@ -226,6 +226,60 @@ describe('Rest Client · preview', () => {
     }
     assert.ok(present, 'the response panel did not show up');
   });
+
+  // #108: the panel looked the header up as `Content-Type`, so a server that
+  // sends `content-type` never got HTML Preview and Raw. Those two commands
+  // are offered while the context key `isHTMLResponse` is set. No test can
+  // read a context key, so this one listens to the panel setting it: the test
+  // and the extension share the same `vscode.commands`. If one day they do
+  // not, nothing is heard and the test fails; it does not pass in silence.
+  it('P-113 · the panel sets isHTMLResponse for an HTML response whose header is content-type in lower case, and not for the next one, which is JSON', async () => {
+    await setSetting('previewResponseInUntitledDocument', false);
+    // The panel takes the focus, which is the default: the key follows the
+    // active panel, and one left in the background says `false` whatever it shows.
+    await setSetting('previewResponsePanelTakeFocus', undefined);
+    const said: boolean[] = [];
+    const original = vscode.commands.executeCommand;
+    (vscode.commands as { executeCommand: unknown }).executeCommand = (command: string, ...rest: unknown[]) => {
+      if (command === 'setContext' && rest[0] === 'isHTMLResponse') {
+        said.push(rest[1] as boolean);
+      }
+      return original.call(vscode.commands, command, ...rest);
+    };
+    const panelHasTheFocus = () => {
+      const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
+      return !!tab && (tab.input instanceof vscode.TabInputWebview || /Response/i.test(tab.label));
+    };
+    /** Sends the request and returns what the panel said from then until it had the focus. */
+    const sendAndListen = async (path: string): Promise<boolean[]> => {
+      const doc = await vscode.workspace.openTextDocument({ language: 'http', content: `GET ${BASE}${path}` + BR });
+      await vscode.window.showTextDocument(doc, { preview: false });
+      said.length = 0;
+      // Send Request returns once the panel has rendered the response, and
+      // rendering is the first time the panel speaks about it.
+      await vscode.commands.executeCommand('rest-client.request');
+      for (let i = 0; i < 20 && !panelHasTheFocus(); i++) {
+        await esperar(250);
+      }
+      assert.ok(panelHasTheFocus(), `${path}: the response panel did not take the focus`);
+      // The answer is already in `said`: rendering gave it, and the test does
+      // not depend on this wait. It only gives what the panel says again on
+      // taking the focus a chance to be heard, so a wrong word there is caught too.
+      await esperar(500);
+      return [...said];
+    };
+    try {
+      // The last word counts: a `false` may still come first, from the panel
+      // of the test before losing the focus to the .http file.
+      const forHtml = await sendAndListen('/html');
+      assert.strictEqual(forHtml[forHtml.length - 1], true, `text/html under a content-type header in lower case: the panel said ${JSON.stringify(forHtml)}`);
+      // And never `true` for what is not HTML, with the panel showing it and focused.
+      const forJson = await sendAndListen('/json');
+      assert.deepStrictEqual([...new Set(forJson)], [false], `a JSON response after it: the panel said ${JSON.stringify(forJson)}`);
+    } finally {
+      (vscode.commands as { executeCommand: unknown }).executeCommand = original;
+    }
+  });
 });
 
 describe('Rest Client · request variables', () => {

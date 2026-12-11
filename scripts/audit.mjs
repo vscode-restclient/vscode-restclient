@@ -550,6 +550,25 @@ ok('the runner passes its end-to-end test', cli.exitCode === 0, /===== (\d+) fai
 const cliPub = run('node scripts/test-cli.mjs', { CLI_PATH: 'dist/cli.js' });
 ok('the published runner passes the same test', cliPub.exitCode === 0, /===== (\d+) failures/.exec(cliPub.output)?.[0] ?? '');
 
+section('a header is found whatever its spelling');
+// The headers of a request or a response keep the spelling they were written
+// or sent with, and servers do not agree on one. `headers['Content-Type']`
+// finds nothing in a response that says `content-type`: HTML Preview and Raw
+// were not offered for those (#108). The editor's side reads a header through
+// getHeader, or through `contentType`, which do not care. The pattern is
+// `headers[` and a quote, reading or setting; a header reached another way
+// (`responseHeaders['Name']`, `headers.Name`) is not seen.
+{
+  const literal = /\bheaders\s*(?:\?\.)?\[\s*['"`]/;
+  const byName = ['src/views', 'src/controllers', 'src/providers', 'src/models']
+    .flatMap((dir) => fs.readdirSync(dir, { recursive: true }).map((f) => path.join(dir, String(f)).split(path.sep).join('/')))
+    .filter((f) => f.endsWith('.ts'))
+    .flatMap((f) => read(f).split('\n').map((line, i) => ({ f, line, n: i + 1 })))
+    .filter(({ line }) => !/^\s*(\/\/|\*)/.test(line) && literal.test(line))
+    .map(({ f, n }) => `${f}:${n}`);
+  ok('views, controllers, providers and models look no header up by its exact spelling', byName.length === 0, byName.join(', '));
+}
+
 section('compatibility with REST Client');
 const splitting = read('src/core/sequence.ts');
 ok('splitting on ### behaves like the original', splitting.includes('getDelimiterRows'));

@@ -10,7 +10,7 @@ async function main(): Promise<void> {
   const root = path.resolve(__dirname, '../../../');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rc-it-'));
   // The test server shared with the runner's suite (scripts/test-server.cjs):
-  // echo, status codes, JSON, XML, a redirect, SSE and an echo WebSocket.
+  // echo, status codes, JSON, XML, HTML, a redirect, SSE and an echo WebSocket.
   const server = path.join(root, 'scripts', 'test-server.cjs');
   const serverProcess = cp.spawn(process.execPath, [server, '::1'], { stdio: ['ignore', 'pipe', 'inherit'] });
   const port: string = await new Promise((res, rej) => {
