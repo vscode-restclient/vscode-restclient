@@ -29,12 +29,13 @@ function write(name: string, content: string): string {
   return filePath;
 }
 
-/** A certificate and its key in files of the workspace, and the fingerprint a client sees when it is served. */
-function certificateInFiles(name: string): { cert: string; key: string; fingerprint: string } {
+/** A certificate and its key in files of the workspace, the certificate itself, and the fingerprint a client sees when it is served. */
+function certificateInFiles(name: string): { cert: string; key: string; pem: string; fingerprint: string } {
   const made = selfSignedCertificate();
   return {
     cert: write(`oidc/${name}.pem`, made.cert),
     key: write(`oidc/${name}.key`, made.key),
+    pem: made.cert,
     fingerprint: new crypto.X509Certificate(made.cert).fingerprint256,
   };
 }
@@ -63,9 +64,15 @@ interface Seen {
   overHttp?: Visit;
 }
 
-function get(scheme: 'https' | 'http', host: string, port: number, pathAndQuery: string): Promise<Visit> {
+/**
+ * One GET. Over TLS the certificate of the server is verified as a browser
+ * would, against `trusted`: the certificates the test itself wrote into the
+ * settings, which are made for `localhost`. Which of them was served is for the
+ * fingerprint to say.
+ */
+function get(scheme: 'https' | 'http', host: string, port: number, pathAndQuery: string, trusted: string[] = []): Promise<Visit> {
   return new Promise((resolve) => {
-    const options = { host, port, path: pathAndQuery, rejectUnauthorized: false, agent: false };
+    const options = { host, port, path: pathAndQuery, agent: false, ...(trusted.length > 0 ? { ca: trusted, servername: 'localhost' } : {}) };
     const request = (scheme === 'https' ? https : http).get(options, (response) => {
       const socket = response.socket as Partial<tls.TLSSocket>;
       const fingerprint = scheme === 'https' ? socket.getPeerCertificate?.()?.fingerprint256 : undefined;
@@ -99,6 +106,8 @@ describe('Rest Client · the certificate of the OIDC callback server', () => {
   const originalShowWarningMessage = vscode.window.showWarningMessage;
   /** The visit of the sign-in in course; nothing while the extension has not opened the browser. */
   let visited: Promise<Seen> | undefined;
+  /** The certificates in the settings of the sign-in in course: what its browser trusts. */
+  let trusted: string[] = [];
 
   /**
    * Goes to the callback as the browser would after signing in. The server
@@ -112,7 +121,7 @@ describe('Rest Client · the certificate of the OIDC callback server', () => {
     let overTls: Visit = { error: new Error('never tried') };
     for (let i = 0; i < 100; i++) {
       // By both addresses: where the server is reachable depends on the system.
-      overTls = await get('https', i % 2 ? '::1' : LOOPBACK, port, pathAndQuery);
+      overTls = await get('https', i % 2 ? '::1' : LOOPBACK, port, pathAndQuery, trusted);
       if (!overTls.error) {
         return { overTls };
       }
@@ -133,9 +142,10 @@ describe('Rest Client · the certificate of the OIDC callback server', () => {
   /**
    * Sends a request whose token comes from a sign-in with this callbackDomain.
    * Returns the response, what the browser saw, and the error Send Request
-   * ended in, if it did.
+   * ended in, if it did. `certificates` are those the test put in the setting.
    */
-  async function signIn(callbackDomain: string | undefined, mark: string) {
+  async function signIn(callbackDomain: string | undefined, mark: string, certificates: { pem: string }[]) {
+    trusted = certificates.map((c) => c.pem);
     const port = await freePort();
     const base = `http://${LOOPBACK}:${providerPort}`;
     const domain = callbackDomain ? ` callbackDomain:${callbackDomain}` : '';
@@ -230,7 +240,7 @@ describe('Rest Client · the certificate of the OIDC callback server', () => {
     const certificate = certificateInFiles('wildcard');
     await setting('oidcCertificates', { '*.EXAMPLE.test': { cert: certificate.cert, key: certificate.key } });
 
-    const { port, response, failure, seen } = await signIn('Login.example.test', 'p114-wildcard');
+    const { port, response, failure, seen } = await signIn('Login.example.test', 'p114-wildcard', [certificate]);
 
     assert.strictEqual(failure, undefined, `Send Request ended in an error: ${failure?.message}`);
     assert.ok(seen, 'the extension did not open the browser for the sign-in');
@@ -253,7 +263,7 @@ describe('Rest Client · the certificate of the OIDC callback server', () => {
       'LOGIN.example.test': { cert: other.cert, key: other.key },
     });
 
-    const { port, response, failure, seen } = await signIn('login.example.test', 'p114-conflict');
+    const { port, response, failure, seen } = await signIn('login.example.test', 'p114-conflict', [one, other]);
 
     assert.ok(failure, `Send Request ended without an error; the response: ${response?.slice(0, 200)}`);
     assert.ok(failure.message.includes('rest-client.oidcCertificates'), failure.message);
@@ -271,7 +281,7 @@ describe('Rest Client · the certificate of the OIDC callback server', () => {
     const certificate = certificateInFiles('with-port');
     await setting('oidcCertificates', { 'login.example.test:7777': { cert: certificate.cert, key: certificate.key } });
 
-    const { failure, seen } = await signIn('login.example.test', 'p114-port');
+    const { failure, seen } = await signIn('login.example.test', 'p114-port', [certificate]);
 
     // The test delivers the callback over plain HTTP, which a browser would
     // not do: that is why Send Request returns here at all.
@@ -290,7 +300,7 @@ describe('Rest Client · the certificate of the OIDC callback server', () => {
     const certificate = certificateInFiles('unused');
     await setting('oidcCertificates', { 'localhost': { cert: certificate.cert, key: certificate.key }, '**.test': { cert: certificate.cert, key: certificate.key } });
 
-    const { port, response, failure, seen } = await signIn(undefined, 'p114-no-domain');
+    const { port, response, failure, seen } = await signIn(undefined, 'p114-no-domain', [certificate]);
 
     assert.strictEqual(failure, undefined, `Send Request ended in an error: ${failure?.message}`);
     assert.ok(seen, 'the extension did not open the browser for the sign-in');
