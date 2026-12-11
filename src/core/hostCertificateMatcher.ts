@@ -92,6 +92,9 @@ export function findHostCertificate<T extends HostCertificateSettings>(
  * server listens on plays no part, because a key was never written with one:
  * `local.example.com` has to go on matching whatever `callbackPort` says. So a
  * key with a numeric port matches nothing here, and `:*` adds nothing.
+ *
+ * Entries in conflict throw, as in `findHostCertificate`, and the error names
+ * this setting.
  */
 export function findCallbackCertificate<T extends HostCertificateSettings>(
     callbackDomain: string,
@@ -108,8 +111,10 @@ export function findCallbackCertificate<T extends HostCertificateSettings>(
     }
 }
 
-function sameCertificate(a: HostCertificateSettings, b: HostCertificateSettings): boolean {
-    return a.cert === b.cert && a.key === b.key && a.pfx === b.pfx && a.passphrase === b.passphrase;
+// A key may hold `null` in the settings, written to undo an entry that comes
+// from another scope: it compares as an entry with nothing in it.
+function sameCertificate(a: HostCertificateSettings | null, b: HostCertificateSettings | null): boolean {
+    return a?.cert === b?.cert && a?.key === b?.key && a?.pfx === b?.pfx && a?.passphrase === b?.passphrase;
 }
 
 function parseKey(key: string): ParsedKey | undefined {

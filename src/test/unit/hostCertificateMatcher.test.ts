@@ -284,17 +284,28 @@ describe('host certificate matching', () => {
             assert.strictEqual(callback('local.example.com', ['**.example.com', '*.example.com']), '*.example.com');
         });
 
-        it('P-114 · the port of the callback plays no part: a key with a number matches nothing, and :* adds nothing', () => {
+        it('P-114 · a key with a port: a number matches nothing, and :* adds nothing', () => {
             assert.strictEqual(callback('local.example.com', ['local.example.com:7777']), undefined);
             assert.strictEqual(callback('local.example.com', ['*.example.com:7777']), undefined);
             assert.strictEqual(callback('local.example.com', ['local.example.com:*']), 'local.example.com:*');
             assert.strictEqual(callback('local.example.com', ['*.example.com:*']), '*.example.com:*');
         });
 
-        it('P-114 · every domain that found its key as written still finds it', () => {
+        it('P-114 · a domain that can be a host name still finds the key written exactly like it', () => {
             for (const domain of ['localhost', 'my_host', 'local.example.com', 'LOCAL.example.com', 'a-b.example.com', 'example.com.', '127.0.0.1']) {
                 assert.strictEqual(callback(domain, [domain]), domain, domain);
             }
+            // What cannot be the host of a URL finds nothing, although the variable
+            // lets it be written: no browser could have reached such a callback.
+            for (const domain of ['host/path', 'a|b', 'dev.1']) {
+                assert.strictEqual(callback(domain, [domain]), undefined, domain);
+            }
+        });
+
+        it('P-114 · a key set to null gives a match with nothing in it, and does not throw', () => {
+            const certificates = { 'local.example.com': null } as unknown as Record<string, HostCertificateSettings>;
+            assert.deepStrictEqual(findCallbackCertificate('local.example.com', certificates), { key: 'local.example.com', value: null });
+            assert.deepStrictEqual(findCallbackCertificate('LOCAL.example.com', { ...certificates, 'LOCAL.example.com': {} }), { key: 'LOCAL.example.com', value: {} });
         });
 
         it('P-114 · case-equivalent keys that differ are a conflict, and the error names rest-client.oidcCertificates', () => {

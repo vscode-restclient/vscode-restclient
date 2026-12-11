@@ -51,10 +51,16 @@ function freePort(): Promise<number> {
   });
 }
 
-/** What one GET to the callback server gave: the certificate it presented, or why there was no TLS. */
+/** What one GET to the callback server gave: the certificate it presented, or why there was no answer. */
 interface Visit {
   fingerprint?: string;
   error?: NodeJS.ErrnoException;
+}
+
+/** What the browser of the test saw at the callback: over TLS, and over plain HTTP when there was no TLS. */
+interface Seen {
+  overTls: Visit;
+  overHttp?: Visit;
 }
 
 function get(scheme: 'https' | 'http', host: string, port: number, pathAndQuery: string): Promise<Visit> {
@@ -70,6 +76,9 @@ function get(scheme: 'https' | 'http', host: string, port: number, pathAndQuery:
   });
 }
 
+/** The server answered, and what it speaks is not TLS. Anything else is a server that is not there yet. */
+const notTls = (error: NodeJS.ErrnoException | undefined) => !!error?.code && (error.code === 'EPROTO' || error.code.startsWith('ERR_SSL'));
+
 // #26: rest-client.oidcCertificates looked its key up as written, while
 // rest-client.certificates takes wildcards and any case. These run the real
 // sign-in of {{$oidcAccessToken}}: the test plays the browser and the identity
@@ -77,32 +86,35 @@ function get(scheme: 'https' | 'http', host: string, port: number, pathAndQuery:
 // presents.
 describe('Rest Client · the certificate of the OIDC callback server', () => {
   /** The identity provider and the API, in one: `/token` gives a token, anything else says which one it was sent. */
-  let provider: http.Server;
-  let providerPort: number;
+  let provider: http.Server | undefined;
+  let providerPort = 0;
   const tokenRequests: URLSearchParams[] = [];
   const warnings: string[] = [];
-  let clipboardBefore = '';
+  /** Those about a certificate: another suite may still be showing a warning of its own. */
+  const certificateWarnings = () => warnings.filter((w) => /certificate/i.test(w));
+  let clipboardBefore: string | undefined;
   const originalOpenExternal = vscode.env.openExternal;
   const originalShowWarningMessage = vscode.window.showWarningMessage;
-  /** What the browser of the test saw at the callback of the sign-in in course. */
-  let visited: Promise<{ overTls: Visit; overHttp?: Visit }> | undefined;
+  /** The visit of the sign-in in course; nothing while the extension has not opened the browser. */
+  let visited: Promise<Seen> | undefined;
 
   /**
    * Goes to the callback as the browser would after signing in. The server
    * starts once the browser has been opened, so it is tried until it answers.
    * If it does not speak TLS, the callback is delivered over plain HTTP all the
-   * same: otherwise the extension would wait for it for ever.
+   * same, which no browser would do: without it the extension would wait for
+   * the callback for ever, and the suites after this one with it.
    */
-  async function visitCallback(port: number, state: string): Promise<{ overTls: Visit; overHttp?: Visit }> {
+  async function visitCallback(port: number, state: string): Promise<Seen> {
     const pathAndQuery = `/?code=p114-code&state=${encodeURIComponent(state)}`;
     let overTls: Visit = { error: new Error('never tried') };
-    for (let i = 0; i < 80; i++) {
+    for (let i = 0; i < 100; i++) {
       // By both addresses: where the server is reachable depends on the system.
       overTls = await get('https', i % 2 ? '::1' : LOOPBACK, port, pathAndQuery);
       if (!overTls.error) {
         return { overTls };
       }
-      if (overTls.error.code !== 'ECONNREFUSED' && overTls.error.code !== 'EADDRNOTAVAIL') {
+      if (notTls(overTls.error)) {
         break;
       }
       await wait(100);
@@ -116,25 +128,35 @@ describe('Rest Client · the certificate of the OIDC callback server', () => {
     return { overTls };
   }
 
-  /** Sends a request whose token comes from a sign-in with this callbackDomain, and returns the response and what the browser saw. */
-  async function signIn(callbackDomain: string, mark: string) {
+  /**
+   * Sends a request whose token comes from a sign-in with this callbackDomain.
+   * Returns the response, what the browser saw, and the error Send Request
+   * ended in, if it did.
+   */
+  async function signIn(callbackDomain: string | undefined, mark: string) {
     const port = await freePort();
     const base = `http://${LOOPBACK}:${providerPort}`;
-    const token = `{{$oidcAccessToken new clientId:p114 callbackDomain:${callbackDomain} callbackPort:${port} authorizeEndpoint:${base}/authorize tokenEndpoint:${base}/token}}`;
+    const domain = callbackDomain ? ` callbackDomain:${callbackDomain}` : '';
+    const token = `{{$oidcAccessToken new clientId:p114${domain} callbackPort:${port} authorizeEndpoint:${base}/authorize tokenEndpoint:${base}/token}}`;
     const doc = await vscode.workspace.openTextDocument({ language: 'http', content: `GET ${base}/api/${mark}${BR}Authorization: Bearer ${token}${BR}` });
     await vscode.window.showTextDocument(doc, { preview: false });
     visited = undefined;
     tokenRequests.length = 0;
     warnings.length = 0;
-    await vscode.commands.executeCommand('rest-client.request');
+    const sent = Promise.resolve(vscode.commands.executeCommand('rest-client.request')).then(() => undefined, (error: Error) => error);
+    // Send Request returns when the sign-in is over. If the callback never
+    // arrived it would not: better a failure that says so than a timeout.
+    const failure = await Promise.race([sent, wait(30000).then(() => new Error('Send Request did not return in 30 s: the sign-in is still waiting'))]);
     let response: string | undefined;
-    for (let i = 0; i < 80 && !response; i++) {
-      await wait(250);
+    for (let i = 0; i < 40 && !failure && !response; i++) {
       response = vscode.workspace.textDocuments.find((d) => d.uri.toString() !== doc.uri.toString() && d.getText().includes(mark))?.getText();
+      if (!response) {
+        await wait(250);
+      }
     }
-    assert.ok(visited, 'the extension did not open the browser for the sign-in');
-    const seen = await (visited as Promise<{ overTls: Visit; overHttp?: Visit }>);
-    return { port, response, ...seen };
+    // Through a function: the compiler does not see that the stub of the browser assigns `visited`.
+    const pending = ((): Promise<Seen> | undefined => visited)();
+    return { port, response, failure, seen: pending ? await pending : undefined };
   }
 
   before(async () => {
@@ -144,7 +166,7 @@ describe('Rest Client · the certificate of the OIDC callback server', () => {
     await setting('previewResponseInUntitledDocument', true);
     await setting('previewResponsePanelTakeFocus', false);
 
-    provider = http.createServer((q, r) => {
+    const server = http.createServer((q, r) => {
       let body = '';
       q.on('data', (chunk) => { body += chunk; });
       q.on('end', () => {
@@ -157,11 +179,12 @@ describe('Rest Client · the certificate of the OIDC callback server', () => {
       });
     });
     providerPort = await new Promise<number>((resolve, reject) => {
-      provider.once('error', reject);
-      provider.listen(0, LOOPBACK, () => resolve((provider.address() as net.AddressInfo).port));
+      server.once('error', reject);
+      server.listen(0, LOOPBACK, () => resolve((server.address() as net.AddressInfo).port));
     });
+    provider = server;
 
-    // The variable copies the token to the clipboard: what was there comes back at the end.
+    // The variable copies the token to the clipboard: the text that was there comes back at the end.
     clipboardBefore = await vscode.env.clipboard.readText();
 
     // The test is the browser: instead of opening one, it goes to the callback
@@ -185,10 +208,15 @@ describe('Rest Client · the certificate of the OIDC callback server', () => {
   after(async () => {
     (vscode.env as { openExternal: unknown }).openExternal = originalOpenExternal;
     (vscode.window as { showWarningMessage: unknown }).showWarningMessage = originalShowWarningMessage;
-    await vscode.env.clipboard.writeText(clipboardBefore);
+    if (clipboardBefore !== undefined) {
+      await vscode.env.clipboard.writeText(clipboardBefore);
+    }
     await setting('oidcCertificates', undefined);
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-    await new Promise<void>((resolve) => provider.close(() => resolve()));
+    if (provider) {
+      const server = provider;
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 
   it('P-114 · a wildcard key in another case gives its certificate to the callback server, and the sign-in ends with the token in the request', async function () {
@@ -196,19 +224,21 @@ describe('Rest Client · the certificate of the OIDC callback server', () => {
     const certificate = certificateInFiles('wildcard');
     await setting('oidcCertificates', { '*.EXAMPLE.test': { cert: certificate.cert, key: certificate.key } });
 
-    const { port, response, overTls, overHttp } = await signIn('Login.example.test', 'p114-wildcard');
+    const { port, response, failure, seen } = await signIn('Login.example.test', 'p114-wildcard');
 
-    assert.strictEqual(overTls.error, undefined, `the callback server did not speak TLS: ${overTls.error?.code} ${overTls.error?.message}; warnings: ${JSON.stringify(warnings)}`);
-    assert.strictEqual(overTls.fingerprint, certificate.fingerprint, 'the certificate served is the one of the wildcard key');
-    assert.strictEqual(overHttp, undefined);
+    assert.strictEqual(failure, undefined, `Send Request ended in an error: ${failure?.message}`);
+    assert.ok(seen, 'the extension did not open the browser for the sign-in');
+    assert.strictEqual(seen.overTls.error, undefined, `the callback server did not speak TLS: ${seen.overTls.error?.code} ${seen.overTls.error?.message}; warnings: ${JSON.stringify(warnings)}`);
+    assert.strictEqual(seen.overTls.fingerprint, certificate.fingerprint, 'the certificate served is the one of the wildcard key');
+    assert.strictEqual(seen.overHttp, undefined);
     assert.strictEqual(tokenRequests.length, 1, 'the code was exchanged once');
     assert.strictEqual(tokenRequests[0].get('code'), 'p114-code');
     assert.strictEqual(tokenRequests[0].get('redirect_uri'), `https://Login.example.test:${port}`);
     assert.ok(response && /"authorization":\s*"Bearer p114-token"/.test(response), `the request carried the token: ${response?.slice(0, 300)}`);
-    assert.deepStrictEqual(warnings, []);
+    assert.deepStrictEqual(certificateWarnings(), []);
   });
 
-  it('P-114 · two keys that differ only in case and name different certificates are a conflict: a warning names both, and the server gets neither', async function () {
+  it('P-114 · two keys that differ only in case and name different certificates stop the sign-in: the error names both, and the browser is never opened', async function () {
     this.timeout(60000);
     const one = certificateInFiles('one');
     const other = certificateInFiles('other');
@@ -217,13 +247,33 @@ describe('Rest Client · the certificate of the OIDC callback server', () => {
       'LOGIN.example.test': { cert: other.cert, key: other.key },
     });
 
-    const { overTls, overHttp } = await signIn('login.example.test', 'p114-conflict');
+    const { port, response, failure, seen } = await signIn('login.example.test', 'p114-conflict');
 
-    assert.ok(overTls.error, `no certificate is served: ${overTls.fingerprint}`);
-    assert.ok(overHttp && !overHttp.error, 'the server answers over plain HTTP, as it does without a certificate');
-    const conflict = warnings.filter((w) => w.includes('rest-client.oidcCertificates'));
-    assert.strictEqual(conflict.length, 1, `one warning about the setting: ${JSON.stringify(warnings)}`);
-    assert.ok(conflict[0].includes('"login.example.test"') && conflict[0].includes('"LOGIN.example.test"'), conflict[0]);
-    assert.ok(![one.cert, one.key, other.cert, other.key].some((file) => conflict[0].includes(file)), 'the warning says nothing of the files');
+    assert.ok(failure, `Send Request ended without an error; the response: ${response?.slice(0, 200)}`);
+    assert.ok(failure.message.includes('rest-client.oidcCertificates'), failure.message);
+    assert.ok(failure.message.includes('"login.example.test"') && failure.message.includes('"LOGIN.example.test"'), failure.message);
+    assert.ok(![one.cert, one.key, other.cert, other.key].some((file) => failure.message.includes(file)), 'the error says nothing of the files');
+    assert.strictEqual(seen, undefined, 'the browser was not opened');
+    assert.strictEqual(response, undefined, 'the request was not sent');
+    assert.strictEqual(tokenRequests.length, 0);
+    // And nothing was left listening for a callback that cannot come.
+    assert.strictEqual((await get('http', LOOPBACK, port, '/')).error?.code, 'ECONNREFUSED');
+  });
+
+  it('P-114 · without a callbackDomain no certificate is looked up: the callback is plain HTTP on localhost, whatever the setting holds', async function () {
+    this.timeout(60000);
+    const certificate = certificateInFiles('unused');
+    await setting('oidcCertificates', { 'localhost': { cert: certificate.cert, key: certificate.key }, '**.test': { cert: certificate.cert, key: certificate.key } });
+
+    const { port, response, failure, seen } = await signIn(undefined, 'p114-no-domain');
+
+    assert.strictEqual(failure, undefined, `Send Request ended in an error: ${failure?.message}`);
+    assert.ok(seen, 'the extension did not open the browser for the sign-in');
+    assert.ok(notTls(seen.overTls.error), `the server answers, and not over TLS: ${seen.overTls.error?.code} ${seen.overTls.fingerprint}`);
+    assert.ok(seen.overHttp && !seen.overHttp.error, 'the callback is received over plain HTTP');
+    assert.strictEqual(tokenRequests.length, 1, 'the code was exchanged once');
+    assert.strictEqual(tokenRequests[0].get('redirect_uri'), `http://localhost:${port}`);
+    assert.ok(response && /"authorization":\s*"Bearer p114-token"/.test(response), `the request carried the token: ${response?.slice(0, 300)}`);
+    assert.deepStrictEqual(certificateWarnings(), []);
   });
 });

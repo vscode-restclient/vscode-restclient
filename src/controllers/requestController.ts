@@ -272,7 +272,7 @@ export class RequestController {
             }
 
             if (error instanceof HostCertificateConflictError) {
-                error.message = l10n.t('Conflicting entries in rest-client.certificates: {0}. Case-equivalent keys must have identical cert, key, pfx and passphrase settings.', error.keys.map(key => JSON.stringify(key)).join(', '));
+                error.message = l10n.t('Conflicting entries in {0}: {1}. Case-equivalent keys must have identical cert, key, pfx and passphrase settings.', error.setting, error.keys.map(key => JSON.stringify(key)).join(', '));
             } else if (error.code === 'ETIMEDOUT') {
                 error.message = `Request timed out. Double-check your network connection and/or raise the timeout duration (currently set to ${settings.timeoutInMilliseconds}ms) as needed: 'rest-client.timeoutinmilliseconds'. Details: ${error}.`;
             } else if (error.code === 'ECONNREFUSED') {

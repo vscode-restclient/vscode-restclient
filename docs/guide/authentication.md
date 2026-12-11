@@ -82,8 +82,6 @@ Invalid wildcard keys such as `foo*.example.com` or `a.*.example.com` are flagge
 Wildcard keys take the punycode form of internationalized names (`*.xn--mnchen-3ya.de`, not `*.münchen.de`), because the host is punycoded before matching.
 Keys without `*` are not validated.
 
-`rest-client.oidcCertificates`, which holds the certificate of the local server that receives the callback of `{{$oidcAccessToken}}`, follows the same rules. Its keys are matched against the `callbackDomain` of the variable, and the port of the callback plays no part: write them without one, `local.example.com` or `*.example.com`. A conflict between case-equivalent keys is shown as a warning when signing in, and the server then gets no certificate: there is no falling back to another entry. An invalid wildcard key is ignored, and logged once per session to the REST-OIDC output channel.
-
 - `cert`: Path of public x509 certificate
 - `key`: Path of private key
 - `pfx`: Path of PKCS #12 or PFX certificate
@@ -113,6 +111,26 @@ Or if you have certificate in `PFX` or `PKCS12` format, setting code can be like
     }
 }
 ```
+
+### The certificate of the OIDC callback server
+
+`rest-client.oidcCertificates` holds the certificate of the local server that receives the callback of `{{$oidcAccessToken}}`, with the same four fields. Its keys are matched against the `callbackDomain` given in the variable as the keys above are against a host: in any case, and with `*.` and `**.`, with the same precedence.
+
+```json
+"rest-client.oidcCertificates": {
+    "*.example.com": {
+        "cert": "/Users/demo/Certificates/local.crt",
+        "key": "/Users/demo/Keys/local.key"
+    }
+}
+```
+
+Two things differ from `rest-client.certificates`:
+
+- **A key has no port.** A `callbackDomain` has none, so the key is written without one, and a key with a numeric port matches nothing here.
+- **A conflict stops the sign-in.** When case-equivalent keys that match the domain name different certificates, the request fails with an error naming those keys, before the browser is opened.
+
+An invalid wildcard key is ignored, and logged once per key per session to the REST-OIDC output channel. A domain with no entry gets a warning and a server over plain HTTP.
 
 ## Azure Active Directory(Azure AD)
 
