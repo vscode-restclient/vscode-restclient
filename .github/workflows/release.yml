@@ -97,7 +97,10 @@ jobs:
           VER="$(node -p "require('./package.json').version || ''")"
           : "${VER:?package.json has no version}"
           trap 'rm -f "$RUNNER_TEMP/npmrc"' EXIT
-          npm install -g npm@latest
+          # npm 12, not whatever is latest that day: trusted publishing needs
+          # 11.5.1 or later, and a major nobody has tried here should not
+          # arrive on the day of a release. Raise it on purpose.
+          npm install -g npm@12
           node scripts/prepare-npm.mjs
           if npm view "@vscode-restclient/cli@$VER" version >/dev/null 2>&1; then
             echo "npm already has $VER"
