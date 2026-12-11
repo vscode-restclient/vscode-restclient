@@ -23,7 +23,7 @@ nav_order: 8
 - `rest-client.previewResponseInUntitledDocument`: Preview response in untitled document if set to true, otherwise displayed in html view. (Default is **false**)
 - `rest-client.certificates`: Certificate paths for case-insensitive host keys, supporting `*.`, `**.` and `:*`. Paths can be absolute or relative to the workspace or current HTTP file. See [SSL Client Certificates](authentication.md#ssl-client-certificates) for precedence and conflict handling. (Default is **{}**)
 - `rest-client.oidcScopes`: Scopes asked for when `{{$oidcAccessToken}}` signs in, added to what the variable itself asks for. (Default is **[]**)
-- `rest-client.oidcCertificates`: Certificates for the local server that receives the OIDC callback, by the `callbackDomain` given in the variable. Without one for that domain, the server is plain HTTP. (Default is **{}**)
+- `rest-client.oidcCertificates`: Certificates for the local server that receives the OIDC callback, by the `callbackDomain` given in the variable. The keys are case-insensitive and accept `*.` and `**.`, as in `rest-client.certificates`. Without one for that domain, the server is plain HTTP. (Default is **{}**)
 - `rest-client.suppressResponseBodyContentTypeValidationWarning`: Suppress response body content type validation. (Default is **false**)
 - `rest-client.previewOption`: Response preview output option. Option details is described in [Customize Response Preview](running.md#customize-response-preview). (Default is **full**)
 - `rest-client.disableHighlightResponseBodyForLargeResponse`: Controls whether to highlight response body for response whose size is larger than limit specified by `rest-client.largeResponseBodySizeLimitInMB`. (Default is **true**)

@@ -12,9 +12,12 @@ export interface HostCertificateMatch<T> {
     value: T;
 }
 
+const CERTIFICATES_SETTING = 'rest-client.certificates';
+const OIDC_CERTIFICATES_SETTING = 'rest-client.oidcCertificates';
+
 export class HostCertificateConflictError extends Error {
-    public constructor(public readonly keys: readonly string[]) {
-        super(`Conflicting entries in rest-client.certificates: ${keys.map(key => JSON.stringify(key)).join(', ')}. Case-equivalent keys must have identical cert, key, pfx and passphrase settings.`);
+    public constructor(public readonly keys: readonly string[], public readonly setting: string = CERTIFICATES_SETTING) {
+        super(`Conflicting entries in ${setting}: ${keys.map(key => JSON.stringify(key)).join(', ')}. Case-equivalent keys must have identical cert, key, pfx and passphrase settings.`);
         this.name = 'HostCertificateConflictError';
     }
 }
@@ -78,6 +81,31 @@ export function findHostCertificate<T extends HostCertificateSettings>(
         throw new HostCertificateConflictError(keys);
     }
     return { key: keys[0], value };
+}
+
+/**
+ * The certificate of the local server that receives the OIDC callback, among
+ * the entries of `rest-client.oidcCertificates` (#26). The keys follow the
+ * rules of `rest-client.certificates`: any case, `*.` and `**.`.
+ *
+ * What is matched is the `callbackDomain` of the variable, alone. The port the
+ * server listens on plays no part, because a key was never written with one:
+ * `local.example.com` has to go on matching whatever `callbackPort` says. So a
+ * key with a numeric port matches nothing here, and `:*` adds nothing.
+ */
+export function findCallbackCertificate<T extends HostCertificateSettings>(
+    callbackDomain: string,
+    oidcCertificates: { [key: string]: T },
+    onInvalidKey?: (key: string) => void
+): HostCertificateMatch<T> | undefined {
+    try {
+        return findHostCertificate(`https://${callbackDomain}`, oidcCertificates, onInvalidKey);
+    } catch (error) {
+        if (error instanceof HostCertificateConflictError) {
+            throw new HostCertificateConflictError(error.keys, OIDC_CERTIFICATES_SETTING);
+        }
+        throw error;
+    }
 }
 
 function sameCertificate(a: HostCertificateSettings, b: HostCertificateSettings): boolean {

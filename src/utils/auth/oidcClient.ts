@@ -12,6 +12,7 @@ import { env, Uri, window } from "vscode";
 import { IRestClientSettings, SystemSettings } from '../../models/configurationSettings';
 import { MemoryCache } from '../memoryCache';
 import { resolveRelativePath } from '../../core/environment';
+import { findCallbackCertificate, HostCertificateConflictError, HostCertificateMatch, HostCertificateSettings } from '../../core/hostCertificateMatcher';
 import { getCurrentHttpFilePath, getWorkspaceRootPath } from '../workspaceUtility';
 
 type ServerAuthorizationCodeResponse = {
@@ -141,8 +142,24 @@ export class CodeLoopbackClient {
   }
 
   private getSslCertificate(settings: IRestClientSettings): SecureContextOptions | null {
-    const { cert: certPath, key: keyPath, pfx: pfxPath, passphrase } = settings.oidcCertificates[this.callbackDomain] ?? {};
-    if (!certPath && !keyPath && !pfxPath && this.callbackDomain) {
+    if (!this.callbackDomain) {
+      // No domain: the callback goes to http://localhost, and no certificate is looked up.
+      return null;
+    }
+    // The keys follow the rules of rest-client.certificates (#26): any case, `*.` and `**.`.
+    let match: HostCertificateMatch<HostCertificateSettings> | undefined;
+    try {
+      match = findCallbackCertificate(this.callbackDomain, settings.oidcCertificates, key => warnInvalidCertificateKey(key));
+    } catch (ex) {
+      if (!(ex instanceof HostCertificateConflictError)) {
+        throw ex;
+      }
+      // As with rest-client.certificates, there is no falling back to another entry.
+      reportMessage(ex.message);
+      return null;
+    }
+    const { cert: certPath, key: keyPath, pfx: pfxPath, passphrase } = match?.value ?? {};
+    if (!certPath && !keyPath && !pfxPath) {
       reportError(`No certificates found for ${this.callbackDomain} in settings.`);
       return null;
     }
@@ -297,6 +314,23 @@ export const remoteOutput = window.createOutputChannel('REST-OIDC');
 const reportError = (msg: string, ex: Error | null = null ) => {
   window.showWarningMessage(`Message: ${msg} Exception: ${ex?.message}`);
   remoteOutput.appendLine(`Error: ${msg} Exception: ${ex?.message} Stack:${ex?.stack}`);
+};
+
+/** A problem that is the whole message: there is no exception behind it to print. */
+const reportMessage = (msg: string) => {
+  window.showWarningMessage(msg);
+  remoteOutput.appendLine(`Error: ${msg}`);
+};
+
+const warnedInvalidCertificateKeys = new Set<string>();
+
+/** Once per key and session, in the REST-OIDC channel and without a popup, as rest-client.certificates does in its own. */
+const warnInvalidCertificateKey = (key: string) => {
+  if (warnedInvalidCertificateKeys.has(key)) {
+    return;
+  }
+  warnedInvalidCertificateKeys.add(key);
+  remoteOutput.appendLine(`Error: Ignoring invalid key ${JSON.stringify(key)} in rest-client.oidcCertificates. A wildcard must be a leading "*." or "**." label.`);
 };
 
 interface TokenInformation {

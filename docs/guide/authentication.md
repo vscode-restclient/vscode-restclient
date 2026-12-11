@@ -80,7 +80,9 @@ Error messages do not contain certificate values or passphrases.
 Wildcards must be a whole leading label (`*.` or `**.`), a port (`:*`), or both.
 Invalid wildcard keys such as `foo*.example.com` or `a.*.example.com` are flagged by the settings schema, ignored when sending, and logged as an error once per key per session to the REST output channel, without a popup.
 Wildcard keys take the punycode form of internationalized names (`*.xn--mnchen-3ya.de`, not `*.münchen.de`), because the host is punycoded before matching.
-Keys without `*` are not validated. These rules do not change `rest-client.oidcCertificates`.
+Keys without `*` are not validated.
+
+`rest-client.oidcCertificates`, which holds the certificate of the local server that receives the callback of `{{$oidcAccessToken}}`, follows the same rules. Its keys are matched against the `callbackDomain` of the variable, and the port of the callback plays no part: write them without one, `local.example.com` or `*.example.com`. A conflict between case-equivalent keys is shown as a warning when signing in, and the server then gets no certificate: there is no falling back to another entry. An invalid wildcard key is ignored, and logged once per session to the REST-OIDC output channel.
 
 - `cert`: Path of public x509 certificate
 - `key`: Path of private key
