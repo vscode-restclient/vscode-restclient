@@ -89,6 +89,8 @@ describe('Rest Client · the certificate of the OIDC callback server', () => {
   let provider: http.Server | undefined;
   let providerPort = 0;
   const tokenRequests: URLSearchParams[] = [];
+  /** The paths asked of the API: none when the request was not sent. */
+  const apiRequests: string[] = [];
   const warnings: string[] = [];
   /** Those about a certificate: another suite may still be showing a warning of its own. */
   const certificateWarnings = () => warnings.filter((w) => /certificate/i.test(w));
@@ -142,6 +144,7 @@ describe('Rest Client · the certificate of the OIDC callback server', () => {
     await vscode.window.showTextDocument(doc, { preview: false });
     visited = undefined;
     tokenRequests.length = 0;
+    apiRequests.length = 0;
     warnings.length = 0;
     const sent = Promise.resolve(vscode.commands.executeCommand('rest-client.request')).then(() => undefined, (error: Error) => error);
     // Send Request returns when the sign-in is over. If the callback never
@@ -156,7 +159,9 @@ describe('Rest Client · the certificate of the OIDC callback server', () => {
     }
     // Through a function: the compiler does not see that the stub of the browser assigns `visited`.
     const pending = ((): Promise<Seen> | undefined => visited)();
-    return { port, response, failure, seen: pending ? await pending : undefined };
+    // The visit gives up by itself in some 15 s; the limit here is for the day it does not.
+    const seen = pending && await Promise.race([pending, wait(20000).then((): Seen => ({ overTls: { error: new Error('the visit to the callback did not end in 20 s') } }))]);
+    return { port, response, failure, seen };
   }
 
   before(async () => {
@@ -175,6 +180,7 @@ describe('Rest Client · the certificate of the OIDC callback server', () => {
           tokenRequests.push(new URLSearchParams(body));
           return r.end(JSON.stringify({ access_token: 'p114-token', refresh_token: 'p114-refresh' }));
         }
+        apiRequests.push(q.url ?? '');
         r.end(JSON.stringify({ path: q.url, authorization: q.headers.authorization ?? null }));
       });
     });
@@ -254,10 +260,29 @@ describe('Rest Client · the certificate of the OIDC callback server', () => {
     assert.ok(failure.message.includes('"login.example.test"') && failure.message.includes('"LOGIN.example.test"'), failure.message);
     assert.ok(![one.cert, one.key, other.cert, other.key].some((file) => failure.message.includes(file)), 'the error says nothing of the files');
     assert.strictEqual(seen, undefined, 'the browser was not opened');
-    assert.strictEqual(response, undefined, 'the request was not sent');
+    assert.deepStrictEqual(apiRequests, [], 'the request was not sent');
     assert.strictEqual(tokenRequests.length, 0);
     // And nothing was left listening for a callback that cannot come.
     assert.strictEqual((await get('http', LOOPBACK, port, '/')).error?.code, 'ECONNREFUSED');
+  });
+
+  it('P-114 · a domain whose only key carries a port has no certificate: plain HTTP, and the warning says that the key with the port cannot match', async function () {
+    this.timeout(60000);
+    const certificate = certificateInFiles('with-port');
+    await setting('oidcCertificates', { 'login.example.test:7777': { cert: certificate.cert, key: certificate.key } });
+
+    const { failure, seen } = await signIn('login.example.test', 'p114-port');
+
+    // The test delivers the callback over plain HTTP, which a browser would
+    // not do: that is why Send Request returns here at all.
+    assert.strictEqual(failure, undefined, `Send Request ended in an error: ${failure?.message}`);
+    assert.ok(seen, 'the extension did not open the browser for the sign-in');
+    assert.ok(notTls(seen.overTls.error), `the server answers, and not over TLS: ${seen.overTls.error?.code} ${seen.overTls.fingerprint}`);
+    assert.ok(seen.overHttp && !seen.overHttp.error, 'the server is plain HTTP');
+    const about = certificateWarnings();
+    assert.strictEqual(about.length, 1, JSON.stringify(warnings));
+    assert.ok(about[0].includes('No certificates found for login.example.test'), about[0]);
+    assert.ok(about[0].includes('without a port') && about[0].includes('"login.example.test:7777"'), about[0]);
   });
 
   it('P-114 · without a callbackDomain no certificate is looked up: the callback is plain HTTP on localhost, whatever the setting holds', async function () {

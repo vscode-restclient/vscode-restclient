@@ -93,14 +93,22 @@ export function findHostCertificate<T extends HostCertificateSettings>(
  * `local.example.com` has to go on matching whatever `callbackPort` says. So a
  * key with a numeric port matches nothing here, and `:*` adds nothing.
  *
+ * Someone who knows `rest-client.certificates` will write the port, as there:
+ * `onKeyWithPort` hears of every such key, so that the caller can say why it
+ * is not used instead of leaving it at "no certificate found".
+ *
  * Entries in conflict throw, as in `findHostCertificate`, and the error names
  * this setting.
  */
 export function findCallbackCertificate<T extends HostCertificateSettings>(
     callbackDomain: string,
     oidcCertificates: { [key: string]: T },
-    onInvalidKey?: (key: string) => void
+    onInvalidKey?: (key: string) => void,
+    onKeyWithPort?: (key: string) => void
 ): HostCertificateMatch<T> | undefined {
+    if (onKeyWithPort) {
+        Object.keys(oidcCertificates).filter(key => /:[0-9]+$/.test(key)).forEach(key => onKeyWithPort(key));
+    }
     try {
         return findHostCertificate(`https://${callbackDomain}`, oidcCertificates, onInvalidKey);
     } catch (error) {
@@ -111,8 +119,9 @@ export function findCallbackCertificate<T extends HostCertificateSettings>(
     }
 }
 
-// A key may hold `null` in the settings, written to undo an entry that comes
-// from another scope: it compares as an entry with nothing in it.
+// A key may hold `null` in the settings: here it compares as an entry with
+// nothing in it instead of throwing. What a `null` match means is for each
+// caller to say.
 function sameCertificate(a: HostCertificateSettings | null, b: HostCertificateSettings | null): boolean {
     return a?.cert === b?.cert && a?.key === b?.key && a?.pfx === b?.pfx && a?.passphrase === b?.passphrase;
 }

@@ -125,12 +125,11 @@ Or if you have certificate in `PFX` or `PKCS12` format, setting code can be like
 }
 ```
 
-Two things differ from `rest-client.certificates`:
+One thing differs from `rest-client.certificates`: **a key has no port.** A `callbackDomain` has none, so the key is written without one, and a key with a numeric port matches nothing here.
 
-- **A key has no port.** A `callbackDomain` has none, so the key is written without one, and a key with a numeric port matches nothing here.
-- **A conflict stops the sign-in.** When case-equivalent keys that match the domain name different certificates, the request fails with an error naming those keys, before the browser is opened.
+As there, case-equivalent keys that are the best match for the domain and name different certificates are a conflict: the request fails with an error naming those keys, before the browser is opened. An invalid wildcard key is ignored, and logged once per key per session to the REST-OIDC output channel.
 
-An invalid wildcard key is ignored, and logged once per key per session to the REST-OIDC output channel. A domain with no entry gets a warning and a server over plain HTTP.
+A domain for which no entry gives a certificate gets a warning and a server over plain HTTP. The warning names the keys written with a port, when there are any.
 
 ## Azure Active Directory(Azure AD)
 

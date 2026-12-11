@@ -291,6 +291,15 @@ describe('host certificate matching', () => {
             assert.strictEqual(callback('local.example.com', ['*.example.com:*']), '*.example.com:*');
         });
 
+        it('P-114 · every key written with a port is told apart, so that the caller can say why it is not used', () => {
+            const withPort: string[] = [];
+            const found = findCallbackCertificate('local.example.com', {
+                'local.example.com:7777': {}, '*.example.com:8443': {}, 'other.example.com': {}, 'local.example.com:*': {}
+            }, undefined, key => withPort.push(key));
+            assert.deepStrictEqual(withPort, ['local.example.com:7777', '*.example.com:8443']);
+            assert.strictEqual(found?.key, 'local.example.com:*');
+        });
+
         it('P-114 · a domain that can be a host name still finds the key written exactly like it', () => {
             for (const domain of ['localhost', 'my_host', 'local.example.com', 'LOCAL.example.com', 'a-b.example.com', 'example.com.', '127.0.0.1']) {
                 assert.strictEqual(callback(domain, [domain]), domain, domain);

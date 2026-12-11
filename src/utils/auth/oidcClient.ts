@@ -42,6 +42,8 @@ export class CodeLoopbackClient {
   private server!: http.Server | https.Server;
   /** Where the certificate of this server is, by its `callbackDomain`; nothing when no entry is for it. */
   private certificatePaths: HostCertificateSettings | undefined;
+  /** The keys of the setting written with a port: none of them can be for this server. */
+  private keysWithPort: string[] = [];
 
   private constructor(private callbackDomain: string, port: number = 0) {
     this.port = port;
@@ -156,10 +158,15 @@ export class CodeLoopbackClient {
     }
     const settings = SystemSettings.Instance as IRestClientSettings;
     try {
-      return findCallbackCertificate(this.callbackDomain, settings.oidcCertificates, key => warnInvalidCertificateKey(key))?.value ?? undefined;
+      return findCallbackCertificate(
+        this.callbackDomain, settings.oidcCertificates,
+        key => warnInvalidCertificateKey(key),
+        key => this.keysWithPort.push(key))?.value ?? undefined;
     } catch (ex) {
       if (ex instanceof HostCertificateConflictError) {
-        throw new Error(l10n.t('Conflicting entries in {0}: {1}. Case-equivalent keys must have identical cert, key, pfx and passphrase settings.', ex.setting, ex.keys.map(key => JSON.stringify(key)).join(', ')));
+        const message = l10n.t('Conflicting entries in {0}: {1}. Case-equivalent keys must have identical cert, key, pfx and passphrase settings.', ex.setting, ex.keys.map(key => JSON.stringify(key)).join(', '));
+        remoteOutput.appendLine(`Error: ${message}`);
+        throw new Error(message);
       }
       throw ex;
     }
@@ -171,7 +178,11 @@ export class CodeLoopbackClient {
     }
     const { cert: certPath, key: keyPath, pfx: pfxPath, passphrase } = this.certificatePaths ?? {};
     if (!certPath && !keyPath && !pfxPath) {
-      reportError(`No certificates found for ${this.callbackDomain} in settings.`);
+      // Whoever knows rest-client.certificates writes the port, as there: say why that key was not it.
+      const hint = this.keysWithPort.length > 0
+        ? ` A key of rest-client.oidcCertificates is written without a port: ${this.keysWithPort.map(key => JSON.stringify(key)).join(', ')} cannot match.`
+        : '';
+      reportError(`No certificates found for ${this.callbackDomain} in settings.${hint}`);
       return null;
     }
     try {
