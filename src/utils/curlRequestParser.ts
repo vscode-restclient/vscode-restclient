@@ -8,9 +8,8 @@ import { parseRequestHeaders, resolveRequestBodyPath } from './requestParserUtil
 
 const yargsParser = require('yargs-parser');
 // `require` brings the CommonJS build of yargs-parser, whose export is the
-// function itself. Its ES build has it under `default`, and that is what this
-// file asked for: `default` was not there, and no cURL command could be sent.
-// Whichever build the bundler picks, this is the function.
+// function itself: there is no `default` on it. The ES build has the function
+// under `default` instead; should a bundler ever pick that one, this finds it too.
 const parseArguments: (text: string) => any = typeof yargsParser === 'function' ? yargsParser : yargsParser.default;
 
 const DefaultContentType: string = 'application/x-www-form-urlencoded';

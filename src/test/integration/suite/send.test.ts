@@ -84,9 +84,10 @@ describe('Rest Client · real requests', () => {
     });
   });
 
-  // No cURL command could be sent: the parser called `default` on a module
+  // No cURL command could be parsed: the parser called `default` on a module
   // that does not have it, and Send Request ended in a TypeError. Nothing sent
-  // one in these tests, so nothing noticed.
+  // one in these tests, so nothing noticed. The outline of a file with a cURL
+  // command went the same way: see symbols.test.ts.
   describe('cURL commands', () => {
     it('P-115 · a cURL command with only a URL is sent as a GET', async () => {
       const t = await send(`curl ${BASE}/curl-get\n`, '/curl-get');
@@ -94,7 +95,7 @@ describe('Rest Client · real requests', () => {
       assert.ok(/"method":\s*"GET"/.test(t), `did not arrive as GET:\n${t.slice(0, 400)}`);
     });
 
-    it('P-115 · -X, -H and -d give the method, the headers and the body', async () => {
+    it('P-115 · -X, -H and -d give the method, a header and the body', async () => {
       const t = await send(
         `curl -X PUT -H 'X-Test: from-curl' -H 'Content-Type: application/json' -d '{"a":1}' ${BASE}/curl-put\n`,
         '/curl-put',
@@ -105,7 +106,9 @@ describe('Rest Client · real requests', () => {
     });
 
     it('P-115 · -d without -X makes it a POST, and a command over several lines is one command', async () => {
-      const t = await send(`curl ${BASE}/curl-data \\\n  -d 'a=1&b=2'\n`, '/curl-data');
+      // The URL is on the second line: if the lines were not joined, what
+      // would be taken for the URL is the backslash that ends the first.
+      const t = await send(`curl -d 'a=1&b=2' \\\n  ${BASE}/curl-data\n`, '/curl-data');
       assert.ok(/"method":\s*"POST"/.test(t), `did not arrive as POST:\n${t.slice(0, 400)}`);
       assert.ok(/"received":\s*"a=1&b=2"/.test(t), `the body did not arrive:\n${t.slice(0, 400)}`);
     });
