@@ -77,6 +77,11 @@ minutes and needs a display (CI uses `xvfb-run` on Linux). The runner points
 the extension's state (`VSC_REST_CLIENT_HOME`) at a folder of the run, so the
 suite never touches the real `~/.rest-client`.
 
+Two variables narrow or move a run. `RC_TEST_ONLY=send` runs only the test
+files whose name contains that text. `RC_VSCODE_VERSION=1.81.0` runs the suite
+on that VS Code instead of the latest stable one, which is how to see what
+holds on the version `engines.vscode` declares.
+
 CI runs all of that on Ubuntu, Windows and macOS with Node 22. macOS runners
 are scarce: a job that shows *cancelled after 15 minutes* without starting
 just needs a re-run.
