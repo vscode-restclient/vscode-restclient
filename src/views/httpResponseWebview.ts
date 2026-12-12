@@ -118,6 +118,12 @@ export class HttpResponseWebview extends BaseWebview {
         panel.reveal(column, !this.settings.previewResponsePanelTakeFocus);
         this.streamingPanel = panel;
         this.activePanel = panel;
+        // The panel may be one that held another response. What it shows now is
+        // the stream: the commands of the panel (Copy, Save, HTML Preview) must
+        // not go on acting on the response that was there (#117). They have
+        // nothing to act on until the stream ends and is rendered whole.
+        this.panelResponses.delete(panel);
+        this.setIsHTMLResponse(undefined);
     }
 
     // The keys below are a contract with webview/main.js, which is plain
