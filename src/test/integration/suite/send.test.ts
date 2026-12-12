@@ -117,6 +117,69 @@ describe('Rest Client · real requests', () => {
       const t = await send(`curl -u user:pass ${BASE}/echo/curl-user\n`, '/echo/curl-user');
       assert.ok(/"authorization":\s*"Basic dXNlcjpwYXNz"/.test(t), `no Basic authorization in:\n${t.slice(0, 400)}`);
     });
+
+    // #116: the commands people paste. How a command is read is covered piece
+    // by piece in the unit tests (curl.test.ts); these are the ones of the
+    // issue, sent for real.
+    it('P-116 · an option that takes no value before the URL does not take the URL: -k, -s, --compressed', async () => {
+      for (const [option, path] of [['-k', '/curl-k'], ['-s', '/curl-s'], ['-sS --compressed', '/curl-compressed']]) {
+        const t = await send(`curl ${option} ${BASE}${path}\n`, path);
+        assert.ok(/"method":\s*"GET"/.test(t), `${option}: did not arrive as GET:\n${t.slice(0, 300)}`);
+      }
+    });
+
+    it('P-116 · an option that takes a value takes it, and the URL after it is the URL', async () => {
+      const t = await send(`curl -o out.json --max-time 5 ${BASE}/curl-with-values\n`, '/curl-with-values');
+      assert.ok(/"method":\s*"GET"/.test(t), `did not arrive as GET:\n${t.slice(0, 300)}`);
+    });
+
+    it('P-116 · -I after the URL sends a HEAD', async () => {
+      // A HEAD has no body: the path comes back in a header, and the echo of a GET would carry its method.
+      const t = await send(`curl ${BASE}/curl-head -I\n`, '/curl-head');
+      assert.ok(t.includes('HTTP/1.1 200'), `no 200 in:\n${t.slice(0, 300)}`);
+      assert.ok(!t.includes('"method"'), `a body arrived, so it was not a HEAD:\n${t.slice(0, 400)}`);
+    });
+
+    it('P-116 · the data arrives as written: a 0, two spaces inside quotes, and quotes escaped inside double quotes', async () => {
+      const zero = await send(`curl -d 0 ${BASE}/curl-zero\n`, '/curl-zero');
+      assert.ok(/"method":\s*"POST"/.test(zero) && /"received":\s*"0"/.test(zero), `-d 0:\n${zero.slice(0, 400)}`);
+      const spaces = await send(`curl -d 'a  b' ${BASE}/curl-spaces\n`, '/curl-spaces');
+      assert.ok(/"received":\s*"a  b"/.test(spaces), `two spaces:\n${spaces.slice(0, 400)}`);
+      const quotes = await send(`curl -d "{\\"a\\":1}" ${BASE}/curl-quotes\n`, '/curl-quotes');
+      assert.ok(quotes.includes('"received": "{\\"a\\":1}"'), `escaped quotes:\n${quotes.slice(0, 400)}`);
+    });
+
+    it('P-116 · a command that cannot be sent as curl would send it is not sent, and an error says why', async () => {
+      const errors: string[] = [];
+      const original = vscode.window.showErrorMessage;
+      (vscode.window as { showErrorMessage: unknown }).showErrorMessage = (message: string, ...rest: unknown[]) => {
+        errors.push(message);
+        return (original as (...all: unknown[]) => unknown).call(vscode.window, message, ...rest);
+      };
+      /** Send Request on the command; what was said, and whether a response with the mark came. */
+      const refused = async (command: string, mark: string) => {
+        errors.length = 0;
+        const doc = await vscode.workspace.openTextDocument({ language: 'http', content: command + '\n' });
+        await vscode.window.showTextDocument(doc, { preview: false });
+        await vscode.commands.executeCommand('rest-client.request');
+        await esperar(1500);
+        const arrived = vscode.workspace.textDocuments.some((d) => d.uri.toString() !== doc.uri.toString() && d.getText().includes(mark));
+        return { said: [...errors], arrived };
+      };
+      try {
+        const taken = await refused(`curl -o ${BASE}/curl-taken`, '/curl-taken');
+        assert.strictEqual(taken.arrived, false, 'nothing was sent');
+        assert.strictEqual(taken.said.length, 1, JSON.stringify(taken.said));
+        assert.ok(taken.said[0].includes('has no URL') && taken.said[0].includes('-o') && taken.said[0].includes('/curl-taken'), taken.said[0]);
+
+        const form = await refused(`curl -F file=@a.bin ${BASE}/curl-form`, '/curl-form');
+        assert.strictEqual(form.arrived, false, 'nothing was sent');
+        assert.strictEqual(form.said.length, 1, JSON.stringify(form.said));
+        assert.ok(form.said[0].includes('not supported') && form.said[0].includes('-F'), form.said[0]);
+      } finally {
+        (vscode.window as { showErrorMessage: unknown }).showErrorMessage = original;
+      }
+    });
   });
 
   describe('responses other than 200', () => {

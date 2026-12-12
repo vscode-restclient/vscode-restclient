@@ -1,5 +1,6 @@
 import { CancellationToken, DocumentSymbolProvider, Location, Range, SymbolInformation, SymbolKind, TextDocument } from 'vscode';
 import * as Constants from '../common/constants';
+import { CurlCommandError } from '../core/curl';
 import { requestOutline } from '../core/urls';
 import { fromString, RequestMetadata } from '../models/requestMetadata';
 import { RequestParserFactory } from '../models/requestParserFactory';
@@ -109,7 +110,17 @@ export class HttpDocumentSymbolProvider implements DocumentSymbolProvider {
 
         const text = await VariableProcessor.processRawRequest(rawText);
         const parser = RequestParserFactory.createRequestParser(text);
-        const request = await parser.parseHttpRequest();
+        let request: { method: string; url: string };
+        try {
+            request = await parser.parseHttpRequest();
+        } catch (error) {
+            if (!(error instanceof CurlCommandError)) {
+                throw error;
+            }
+            // A cURL command still being written, or one that cannot be sent: it
+            // is listed by its first line, and the rest of the file keeps its outline.
+            return [text.trim().split(Constants.LineSplitterRegex)[0].trim(), ''];
+        }
         const { name: label, host } = requestOutline(request.method, request.url);
         return [label, host];
     }

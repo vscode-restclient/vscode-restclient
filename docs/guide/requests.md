@@ -228,15 +228,31 @@ query ($name: String!, $owner: String!) {
 ![cURL Request](https://raw.githubusercontent.com/Huachao/vscode-restclient/master/images/curl-request.png)
 We add the capability to directly run [curl request](https://curl.haxx.se/) in REST Client extension. The issuing request command is the same as raw HTTP one. REST Client will automatically parse the request with specified parser.
 
-`REST Client` doesn't fully support all the options of `cURL`, since underneath we use `request` library to send request which doesn't accept all the `cURL` options. Supported options are listed below:
+Paste the command as it is written for a POSIX shell, which is what a browser gives with *Copy as cURL (bash)* or *(POSIX)*. Its words are told apart the way that shell does it: `'…'`, `"…"` with `\"`, the `$'…'` a browser writes when it copies a request, and a backslash at the end of a line to go on in the next one. Options written together (`-sSL`) and a value written right after its option (`-XPOST`) are understood. The command ends at a `|`, a `;`, a `&&` or a `#` outside quotes. Nothing is expanded: `$NAME` and `$(…)` are text, and the variables are the `{{…}}` of the file. The terminal runner reads a command the same way.
 
-- -X, --request
-- -L, --location, --url
-- -H, --header(no _@_ support)
-- -I, --head
-- -b, --cookie(no cookie jar file support)
-- -u, --user(Basic auth support only)
-- -d, --data, --data-ascii,--data-binary, --data-raw
+The request is sent by the extension, not by curl. These options say what to send, and have an effect:
+
+- `-X`, `--request`
+- `--url`
+- `-H`, `--header`; a header given this way wins over the options below that stand for one
+- `-I`, `--head`
+- `-b`, `--cookie` (no cookie jar file support)
+- `-u`, `--user` (Basic auth only), and `--oauth2-bearer`
+- `-A`, `--user-agent`, `-e`, `--referer` and `-r`, `--range`
+- `-d`, `--data`, `--data-ascii`, `--data-binary`, `--data-raw`: several are joined with `&`. A single `-d @file` sends that file; `--data-raw` never reads a file.
+- `--data-urlencode`, as `content`, `=content` or `name=content`
+- `--json`; several are joined into one document
+- `-G`, `--get`: the data goes in the query string
+
+The options about how the transfer is made are accepted and have no effect: `-k`, `-s`, `-L`, `--compressed`, `-o file`, `--max-time 5`, `--cert`, `--proxy`, `--resolve` and the like. Following redirects, certificates, proxies and timeouts are those of the [settings](settings.md).
+
+A command that cannot be sent as curl would send it is not sent, and an error says why:
+
+- one with no URL, or with more than one, or with a second request after `--next`;
+- one that uploads a form or a file (`-F`, `--form`, `--form-string`, `-T`, `--upload-file`), or that mixes `-d @file` with other data or with `-G`;
+- one that takes its options, its headers or its query from somewhere else (`-K`, `--config`, `-H @file`, `--url-query`, `--expand-…`, `--data-urlencode` reading a file);
+- one that signs in another way (`--digest`, `--ntlm`, `--negotiate`, `--anyauth`, `--aws-sigv4`), or sets a condition on a date (`-z`);
+- one copied for `cmd` or PowerShell, whose lines end in `^` or in a backquote.
 
 ## Import and run
 

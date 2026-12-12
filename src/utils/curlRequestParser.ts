@@ -1,16 +1,11 @@
 import * as fs from 'fs-extra';
+import { CurlCommandError, curlProblem, readCurlCommand } from '../core/curl';
 import { RequestHeaders } from '../models/base';
 import type { IRestClientSettings } from '../models/configurationSettings';
 import { HttpRequest } from '../models/httpRequest';
 import { RequestParser } from '../models/requestParser';
 import { base64, hasHeader } from './misc';
 import { parseRequestHeaders, resolveRequestBodyPath } from './requestParserUtil';
-
-const yargsParser = require('yargs-parser');
-// `require` brings the CommonJS build of yargs-parser, whose export is the
-// function itself: there is no `default` on it. The ES build has the function
-// under `default` instead; should a bundler ever pick that one, this finds it too.
-const parseArguments: (text: string) => any = typeof yargsParser === 'function' ? yargsParser : yargsParser.default;
 
 const DefaultContentType: string = 'application/x-www-form-urlencoded';
 
@@ -19,78 +14,52 @@ export class CurlRequestParser implements RequestParser {
     public constructor(private readonly requestRawText: string, private readonly settings: IRestClientSettings) {
     }
 
+    /**
+     * The request a cURL command stands for. The command itself is read in
+     * `core/curl.ts`, the same for the runner. A command that cannot be sent
+     * as curl would send it (no URL, an option that is not supported) throws a
+     * `CurlCommandError` instead of sending something else.
+     */
     public async parseHttpRequest(name?: string): Promise<HttpRequest> {
-        let requestText = CurlRequestParser.mergeMultipleSpacesIntoSingle(
-            CurlRequestParser.mergeIntoSingleLine(this.requestRawText.trim()));
-        requestText = requestText
-            .replace(/(-X)(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS|CONNECT|TRACE|LOCK|UNLOCK|PROPFIND|PROPPATCH|COPY|MOVE|MKCOL|MKCALENDAR|ACL|SEARCH|QUERY)/, '$1 $2')
-            .replace(/(-I|--head)(?=\s+)/, '-X HEAD');
-        const parsedArguments = parseArguments(requestText);
-
-        // parse url
-        let url = parsedArguments._[1];
-        if (!url) {
-            url = parsedArguments.L || parsedArguments.location || parsedArguments.compressed || parsedArguments.url;
+        const command = readCurlCommand(this.requestRawText);
+        const problem = curlProblem(command);
+        if (problem) {
+            throw new CurlCommandError(problem);
         }
+        const url = command.url!;
 
-        // parse header
         let headers: RequestHeaders = {};
-        let parsedHeaders = parsedArguments.H || parsedArguments.header;
-        if (parsedHeaders) {
-            if (!Array.isArray(parsedHeaders)) {
-                parsedHeaders = [parsedHeaders];
-            }
-            headers = parseRequestHeaders(parsedHeaders, this.settings.defaultHeaders, url);
+        if (command.headers.length > 0) {
+            headers = parseRequestHeaders(command.headers, this.settings.defaultHeaders, url);
         }
 
-        // parse cookie
-        const cookieString: string = parsedArguments.b || parsedArguments.cookie;
-        if (cookieString?.includes('=')) {
-            // Doesn't support cookie jar
-            headers['Cookie'] = cookieString;
+        if (command.cookie?.includes('=')) {
+            // Without `=` it names a cookie jar file, which is not supported
+            headers['Cookie'] = command.cookie;
         }
 
-        const user = parsedArguments.u || parsedArguments.user;
-        if (user) {
-            headers['Authorization'] = `Basic ${base64(user)}`;
+        // A header written with -H wins over -u, as in curl and in the runner
+        if (command.user && !hasHeader(headers, 'authorization')) {
+            headers['Authorization'] = `Basic ${base64(command.user)}`;
         }
 
-        // parse body
-        let body = parsedArguments.d || parsedArguments.data || parsedArguments['data-ascii'] || parsedArguments['data-binary'] || parsedArguments['data-raw'];
-        if (Array.isArray(body)) {
-            body = body.join('&');
-        } else if (body !== undefined) {
-            body = body.toString();
-        }
-
-        if (typeof body === 'string' && body[0] === '@') {
-            const fileAbsolutePath = await resolveRequestBodyPath(body.substring(1));
-            if (fileAbsolutePath) {
-                body = fs.createReadStream(fileAbsolutePath);
-            } else {
-                body = body.substring(1);
+        // Several pieces of data are joined with `&`, as curl does. One alone may name a file.
+        let body: string | fs.ReadStream | undefined;
+        if (command.data.length > 0) {
+            body = command.data.map(d => d.text).join('&');
+            if (command.data.length === 1 && command.data[0].file) {
+                const fileAbsolutePath = await resolveRequestBodyPath(body.substring(1));
+                body = fileAbsolutePath ? fs.createReadStream(fileAbsolutePath) : body.substring(1);
             }
         }
 
         // Set Content-Type header to application/x-www-form-urlencoded if has body and missing this header
-        if (body && !hasHeader(headers, 'content-type')) {
+        if (body !== undefined && !hasHeader(headers, 'content-type')) {
             headers['Content-Type'] = DefaultContentType;
         }
 
-        // parse method
-        let method: string = (parsedArguments.X || parsedArguments.request) as string;
-        if (!method) {
-            method = body ? "POST" : "GET";
-        }
+        const method = command.method ?? (body !== undefined ? 'POST' : 'GET');
 
-        return new HttpRequest(method, url, headers, body, body, name);
-    }
-
-    private static mergeIntoSingleLine(text: string): string {
-        return text.replace(/\\\r|\\\n/g, '');
-    }
-
-    private static mergeMultipleSpacesIntoSingle(text: string): string {
-        return text.replace(/\s{2,}/g, ' ');
+        return new HttpRequest(method, url, headers, body, body as string | undefined, name);
     }
 }
