@@ -38,7 +38,8 @@ export class CurlRequestParser implements RequestParser {
             headers['Cookie'] = command.cookie;
         }
 
-        if (command.user) {
+        // A header written with -H wins over -u, as in curl and in the runner
+        if (command.user && !hasHeader(headers, 'authorization')) {
             headers['Authorization'] = `Basic ${base64(command.user)}`;
         }
 

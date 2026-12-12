@@ -80,7 +80,7 @@
     "Names the request in the outline; sends nothing": "Nombra la petición en el esquema; no envía nada",
     "Keeps a value of the response for the requests that follow": "Guarda un valor de la respuesta para las peticiones que siguen",
     "Checks the response: status, headers, body or time": "Comprueba la respuesta: estado, cabeceras, cuerpo o tiempo",
-    "Not sent: this cURL command uses options that are not supported here ({0}).": "No se ha enviado: esta orden cURL usa opciones que aquí no se admiten ({0}).",
+    "Not sent: this cURL command asks for what is not supported here ({0}).": "No se ha enviado: esta orden cURL pide algo que aquí no se admite ({0}).",
     "Not sent: the cURL command has no URL. {0} takes a value, and took {1}.": "No se ha enviado: la orden cURL no tiene URL. {0} lleva un valor, y se quedó con {1}.",
     "Not sent: the cURL command has no URL.": "No se ha enviado: la orden cURL no tiene URL."
 }

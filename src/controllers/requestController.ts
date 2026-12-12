@@ -115,7 +115,7 @@ export class RequestController {
         const [first, second] = error.problem.detail;
         switch (error.problem.kind) {
             case 'unsupported':
-                return l10n.t('Not sent: this cURL command uses options that are not supported here ({0}).', first);
+                return l10n.t('Not sent: this cURL command asks for what is not supported here ({0}).', first);
             case 'noUrlTaken':
                 return l10n.t('Not sent: the cURL command has no URL. {0} takes a value, and took {1}.', first, second);
             default:
