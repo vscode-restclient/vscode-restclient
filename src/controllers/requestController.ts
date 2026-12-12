@@ -1,4 +1,5 @@
 import { ExtensionContext, l10n, Range, TextDocument, Uri, ViewColumn, window, workspace } from 'vscode';
+import { CurlCommandError } from '../core/curl';
 import { HostCertificateConflictError } from '../core/hostCertificateMatcher';
 import { namedBlock, closeImports } from '../core/imports';
 import { isRequest, splitBlocks } from '../core/sequence';
@@ -90,7 +91,17 @@ export class RequestController {
         const settings: IRestClientSettings = new RestClientSettings(requestSettings);
 
         // parse http request
-        const httpRequest = await RequestParserFactory.createRequestParser(text, settings).parseHttpRequest(name);
+        let httpRequest: HttpRequest;
+        try {
+            httpRequest = await RequestParserFactory.createRequestParser(text, settings).parseHttpRequest(name);
+        } catch (error) {
+            if (!(error instanceof CurlCommandError)) {
+                throw error;
+            }
+            // A cURL command that cannot be sent as curl would send it: nothing goes out, and this says why.
+            window.showErrorMessage(RequestController.curlRefusal(error));
+            return;
+        }
 
         if (httpRequest.method === 'WEBSOCKET') {
             await this.runWebSocket(httpRequest, settings, document, { assertions, captures, captureScope });
@@ -98,6 +109,18 @@ export class RequestController {
         }
 
         await this.runCore(httpRequest, settings, document, { assertions, captures, captureScope });
+    }
+
+    private static curlRefusal(error: CurlCommandError): string {
+        const [first, second] = error.problem.detail;
+        switch (error.problem.kind) {
+            case 'unsupported':
+                return l10n.t('Not sent: this cURL command uses options that are not supported here ({0}).', first);
+            case 'noUrlTaken':
+                return l10n.t('Not sent: the cURL command has no URL. {0} takes a value, and took {1}.', first, second);
+            default:
+                return l10n.t('Not sent: the cURL command has no URL.');
+        }
     }
 
     /**

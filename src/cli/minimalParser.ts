@@ -12,6 +12,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
+import { CurlCommandError, curlProblem, readCurlCommand } from '../core/curl';
 
 export interface MinimalRequest {
     method: string;
@@ -118,40 +119,29 @@ function readBody(lines: string[], headers: Record<string, string>, base: string
 }
 
 /**
- * A pasted `curl` command: `-X`, `-H`, `-d`/`--data*`, `-u`, `--url`, and
- * continuations with `\` at the end of a line. What curl would do with it is
- * what gets sent.
+ * A pasted `curl` command, read in `core/curl.ts` as the editor reads it:
+ * what curl would send is what gets sent. A command with no URL, or with an
+ * option that is not supported, is an error.
  */
 export function parseCurl(lines: string[], base: string): MinimalRequest {
-    const oneLine = lines.join('\n').replace(/\\\r?\n/g, ' ').replace(/^\s*curl\b/, '');
-    const args = splitArguments(oneLine);
-    let method: string | undefined;
-    let url = '';
+    const command = readCurlCommand(lines.join('\n'));
+    const problem = curlProblem(command);
+    if (problem) {
+        throw new CurlCommandError(problem);
+    }
+    const url = command.url!;
     const headers: Record<string, string> = {};
-    const data: string[] = [];
-    let user: string | undefined;
-    for (let i = 0; i < args.length; i++) {
-        const a = args[i];
-        const value = () => args[++i] ?? '';
-        if (a === '-X' || a === '--request') { method = value().toUpperCase(); }
-        else if (a.startsWith('-X') && a.length > 2) { method = a.slice(2).toUpperCase(); }
-        else if (a === '-H' || a === '--header') {
-            const h = value();
-            const cutoff = h.indexOf(':');
-            if (cutoff > 0) { headers[h.slice(0, cutoff).trim()] = h.slice(cutoff + 1).trim(); }
-        }
-        else if (a === '-d' || a === '--data' || a === '--data-raw' || a === '--data-binary' || a === '--data-ascii') { data.push(value()); }
-        else if (a === '-u' || a === '--user') { user = value(); }
-        else if (a === '--url') { url = value(); }
-        else if (a === '-I' || a === '--head') { method = 'HEAD'; }
-        else if (a === '-L' || a === '--location' || a === '--compressed' || a === '-s' || a === '-k' || a === '--insecure' || a === '-i') { /* no effect here */ }
-        else if (!a.startsWith('-') && !url) { url = a; }
+    for (const line of command.headers) {
+        const cutoff = line.indexOf(':');
+        if (cutoff > 0) { headers[line.slice(0, cutoff).trim()] = line.slice(cutoff + 1).trim(); }
     }
-    if (!url) {
-        throw new Error('the curl command has no URL');
+    if (command.cookie?.includes('=')) {
+        // Without `=` it names a cookie jar file, which is not supported.
+        headers['Cookie'] = command.cookie;
     }
-    let body: string | undefined = data.length ? data.join('&') : undefined;
-    if (body?.startsWith('@')) {
+    const user = command.user;
+    let body: string | undefined = command.data.length ? command.data.map(d => d.text).join('&') : undefined;
+    if (body !== undefined && command.data.length === 1 && command.data[0].file) {
         const filePath = path.isAbsolute(body.slice(1)) ? body.slice(1) : path.join(base, body.slice(1));
         if (!fs.existsSync(filePath)) {
             throw new Error(`body file does not exist: ${body.slice(1)}`);
@@ -164,33 +154,5 @@ export function parseCurl(lines: string[], base: string): MinimalRequest {
     if (user && !Object.keys(headers).some(k => k.toLowerCase() === 'authorization')) {
         headers['Authorization'] = `Basic ${Buffer.from(user, 'utf8').toString('base64')}`;
     }
-    return { method: method ?? (body !== undefined ? 'POST' : 'GET'), url, headers, body };
-}
-
-/** Arguments as the shell would see them: single and double quotes, spaces inside them. */
-export function splitArguments(text: string): string[] {
-    const out: string[] = [];
-    let actual = '';
-    let inside: '"' | "'" | null = null;
-    let hasAny = false;
-    for (let i = 0; i < text.length; i++) {
-        const c = text[i];
-        if (inside) {
-            if (c === inside) { inside = null; }
-            else if (c === '\\' && inside === '"' && i + 1 < text.length) { actual += text[++i]; }
-            else { actual += c; }
-        } else if (c === '"' || c === "'") {
-            inside = c;
-            hasAny = true;
-        } else if (/\s/.test(c)) {
-            if (hasAny) { out.push(actual); actual = ''; hasAny = false; }
-        } else {
-            actual += c;
-            hasAny = true;
-        }
-    }
-    if (hasAny) {
-        out.push(actual);
-    }
-    return out;
+    return { method: command.method?.toUpperCase() ?? (body !== undefined ? 'POST' : 'GET'), url, headers, body };
 }

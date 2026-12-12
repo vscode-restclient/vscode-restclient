@@ -128,7 +128,7 @@ describe('streaming', () => {
 });
 
 import { toJunit } from '../../core/junit';
-import { parseRequests, splitArguments } from '../../cli/minimalParser';
+import { parseRequests } from '../../cli/minimalParser';
 
 describe('the runner everywhere', () => {
     it('P-45 · JUnit: one case per request, failure for a failed assertion, error for a request that fell over, and escaped XML', () => {
@@ -178,7 +178,7 @@ describe('the runner everywhere', () => {
         assert.deepStrictEqual([sencillo.method, sencillo.url, sencillo.body], ['GET', 'https://api/list', undefined]);
         const conDatos = parseRequests('curl https://api/form -d a=1 -d b=2', '.');
         assert.deepStrictEqual([conDatos.method, conDatos.body, conDatos.headers['Content-Type']], ['POST', 'a=1&b=2', 'application/x-www-form-urlencoded']);
-        assert.deepStrictEqual(splitArguments(`-H "a: b c" -d 'x y' z\\ `), ['-H', 'a: b c', '-d', 'x y', 'z\\']);
+        // How the words of a command are told apart is covered in curl.test.ts.
         assert.throws(() => parseRequests('curl -X GET', '.'), /the curl command has no URL/);
     });
 });

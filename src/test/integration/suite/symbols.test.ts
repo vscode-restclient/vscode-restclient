@@ -97,4 +97,12 @@ describe('Rest Client · outline of a .http file', () => {
     const symbols = await symbolsOf('GET https://api.example.com/first\n\n###\n\ncurl -d \'a=1\' https://api.example.com/second\n');
     assert.deepStrictEqual(symbols.map((s) => s.name), ['GET /first', 'POST /second']);
   });
+
+  // #116: a cURL command with no URL yet is the usual state of one being
+  // typed. It must not take the outline of the whole file with it.
+  it('P-116 · a cURL command that has no URL yet is listed by its first line, and the rest of the file keeps its outline', async function () {
+    this.timeout(30000);
+    const symbols = await symbolsOf('GET https://api.example.com/first\n\n###\n\ncurl -X POST\n\n###\n\ncurl -k https://api.example.com/third\n');
+    assert.deepStrictEqual(symbols.map((s) => s.name), ['GET /first', 'curl -X POST', 'GET /third']);
+  });
 });

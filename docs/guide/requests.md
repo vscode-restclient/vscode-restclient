@@ -228,15 +228,25 @@ query ($name: String!, $owner: String!) {
 ![cURL Request](https://raw.githubusercontent.com/Huachao/vscode-restclient/master/images/curl-request.png)
 We add the capability to directly run [curl request](https://curl.haxx.se/) in REST Client extension. The issuing request command is the same as raw HTTP one. REST Client will automatically parse the request with specified parser.
 
-`REST Client` doesn't fully support all the options of `cURL`, since underneath we use `request` library to send request which doesn't accept all the `cURL` options. Supported options are listed below:
+A command is read as a shell and curl read it: quotes and escapes (`'…'`, `"…"` with `\"`, and the `$'…'` a browser writes when it copies a request), a backslash at the end of a line to go on in the next one, options written together (`-sSL`), and the value of an option written right after it (`-XPOST`). The terminal runner reads it the same way.
 
-- -X, --request
-- -L, --location, --url
-- -H, --header(no _@_ support)
-- -I, --head
-- -b, --cookie(no cookie jar file support)
-- -u, --user(Basic auth support only)
-- -d, --data, --data-ascii,--data-binary, --data-raw
+The request is sent by the extension, not by curl, so only the options that say what to send have an effect:
+
+- `-X`, `--request`
+- `--url`
+- `-H`, `--header` (no _@_ support)
+- `-I`, `--head`
+- `-b`, `--cookie` (no cookie jar file support)
+- `-u`, `--user` (Basic auth support only)
+- `-A`, `--user-agent` and `-e`, `--referer`
+- `-d`, `--data`, `--data-ascii`, `--data-binary`, `--data-raw`: several are joined with `&`. A single `-d @file` sends that file; `--data-raw` never reads a file.
+- `--data-urlencode`, as `content`, `=content` or `name=content`
+- `--json`
+- `-G`, `--get`: the data goes in the query string
+
+Every other option of curl is accepted and has no effect: `-k`, `-s`, `-L`, `--compressed`, `-o file`, `--max-time 5` and the rest. Following redirects, certificates, proxies and timeouts are those of the [settings](settings.md).
+
+Three kinds of command are not sent, and an error says why: one with no URL, one that uploads a form or a file (`-F`, `--form`, `--form-string`, `-T`, `--upload-file`), and one that takes its options or its query from somewhere else (`-K`, `--config`, `--url-query`, or `--data-urlencode` reading a file).
 
 ## Import and run
 
