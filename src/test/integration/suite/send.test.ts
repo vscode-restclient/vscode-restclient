@@ -378,6 +378,65 @@ describe('Rest Client · preview', () => {
       (vscode.commands as { executeCommand: unknown }).executeCommand = original;
     }
   });
+
+  // #117: a stream painted in a panel that held another response left the
+  // commands of the panel acting on that response: HTML Preview was offered
+  // and replaced the stream with the old page, and Copy Response Body copied
+  // the old body.
+  it('P-117 · while a stream is painted in a panel that held an HTML response, the panel no longer says HTML and Copy Response Body copies nothing of the old response', async function () {
+    this.timeout(40000);
+    await setSetting('previewResponseInUntitledDocument', false);
+    await setSetting('previewResponsePanelTakeFocus', undefined);
+    const said: boolean[] = [];
+    const original = vscode.commands.executeCommand;
+    (vscode.commands as { executeCommand: unknown }).executeCommand = (command: string, ...rest: unknown[]) => {
+      if (command === 'setContext' && rest[0] === 'isHTMLResponse') {
+        said.push(rest[1] as boolean);
+      }
+      return original.call(vscode.commands, command, ...rest);
+    };
+    const open = async (path: string) => {
+      const doc = await vscode.workspace.openTextDocument({ language: 'http', content: `GET ${BASE}${path}` + BR });
+      await vscode.window.showTextDocument(doc, { preview: false });
+    };
+    // The command copies to the clipboard: the text that was there comes back at the end.
+    const clipboardBefore = await vscode.env.clipboard.readText();
+    try {
+      await open('/html');
+      await vscode.commands.executeCommand('rest-client.request');
+      await esperar(1000);
+      assert.strictEqual(said[said.length - 1], true, `the HTML response first: the panel said ${JSON.stringify(said)}`);
+
+      await open('/sse?p117');
+      said.length = 0;
+      await vscode.env.clipboard.writeText('p117-nothing-copied');
+      // The stream lasts some 800 ms: Send Request is not awaited, to look in the middle of it.
+      const sending = vscode.commands.executeCommand('rest-client.request');
+      let streaming = false;
+      for (let i = 0; i < 30 && !streaming; i++) {
+        await esperar(50);
+        streaming = /streaming/.test(vscode.window.tabGroups.all.flatMap((g) => g.tabs).map((t) => t.label).join(' | '));
+      }
+      assert.ok(streaming, 'the panel did not go into streaming mode');
+      await esperar(100);
+      const during = [...said];
+      await vscode.commands.executeCommand('rest-client.copy-response-body');
+      const copied = await vscode.env.clipboard.readText();
+      await sending;
+
+      assert.ok(during.length > 0 && !during.includes(true), `during the stream the panel said ${JSON.stringify(during)}`);
+      assert.strictEqual(copied, 'p117-nothing-copied', 'nothing of the response that was there before is copied');
+      // And once the stream has ended and is rendered whole, the commands are those of this response.
+      await esperar(500);
+      await vscode.commands.executeCommand('rest-client.copy-response-body');
+      const after = await vscode.env.clipboard.readText();
+      assert.ok(after.includes('[DONE]') && !after.includes('<html>'), `after the stream, the body copied is the stream's: ${after.slice(0, 120)}`);
+      assert.ok(!said.includes(true), `an event stream is never HTML: the panel said ${JSON.stringify(said)}`);
+    } finally {
+      (vscode.commands as { executeCommand: unknown }).executeCommand = original;
+      await vscode.env.clipboard.writeText(clipboardBefore);
+    }
+  });
 });
 
 describe('Rest Client · request variables', () => {
