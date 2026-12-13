@@ -92,7 +92,8 @@ older Node, and three things are not there: the WebSocket of Node 22
 (`WEBSOCKET` requests, from VS Code 1.101), the language model tools API, and
 `localhost` reaching a server that listens only on IPv6 (from VS Code 1.90).
 The tests of those skip themselves on what the runtime has, never on a version
-number, so on the latest VS Code nothing is skipped. A test that fails only in
+number. On the latest VS Code nothing is skipped, and the suite enforces it:
+without `RC_VSCODE_VERSION` a skipped test fails the run. A test that fails only in
 that job has found something the declared minimum cannot do: either it is
 fixed, or the test says what is missing and skips, or `engines.vscode` goes up.
 

@@ -83,12 +83,12 @@ jobs:
       - name: The version engines.vscode declares
         id: declared
         run: |
-          version=$(node -p "require('./package.json').engines.vscode.replace(/^[^0-9]*/, '')")
-          echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "engines.vscode gives no version to run: '$version'"; exit 1; }
+          version=$(node -e 'const v = String(require("./package.json").engines.vscode).replace(/^[^0-9]*/, ""); if (!/^[0-9]+\.[0-9]+\.[0-9]+$/.test(v)) { console.error("engines.vscode gives no version to run: " + v); process.exit(1); } console.log(v);')
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      # Only the download: the user data of a run is not carried to the next.
       - uses: actions/cache@v4
         with:
-          path: .vscode-test
+          path: .vscode-test/vscode-*
           key: vscode-test-${{ runner.os }}-${{ steps.declared.outputs.version }}-v1
       - run: npm ci
       - name: Integration tests on VS Code ${{ steps.declared.outputs.version }}
