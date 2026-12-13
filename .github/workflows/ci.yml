@@ -64,6 +64,39 @@ jobs:
           name: vsix
           path: rest-client.vsix
 
+  # `engines.vscode` in the manifest promises a version, and the jobs above run
+  # the latest one. This runs the integration suite on the version the manifest
+  # declares, read from it, so the promise is run and not assumed (#126). What
+  # that version cannot do (WEBSOCKET, the language model tools, `localhost`
+  # towards a server only on IPv6) the tests skip by themselves, on what the
+  # runtime has and not on its version number.
+  minimum:
+    name: minimum VS Code
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: The version engines.vscode declares
+        id: declared
+        run: |
+          version=$(node -p "require('./package.json').engines.vscode.replace(/^[^0-9]*/, '')")
+          echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "engines.vscode gives no version to run: '$version'"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: .vscode-test
+          key: vscode-test-${{ runner.os }}-${{ steps.declared.outputs.version }}-v1
+      - run: npm ci
+      - name: Integration tests on VS Code ${{ steps.declared.outputs.version }}
+        timeout-minutes: 12
+        env:
+          RC_VSCODE_VERSION: ${{ steps.declared.outputs.version }}
+        run: xvfb-run -a npm run test:integration
+
   # GitHub Pages builds docs/ only after the merge, so a broken front matter or
   # a Liquid error would show up as a failed deployment on master. This builds
   # it the same way Pages does, in the pull request.
