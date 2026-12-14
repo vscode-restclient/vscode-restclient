@@ -83,6 +83,35 @@ export function pathWithQuery(parsed: URL): string {
 }
 
 /**
+ * The same URL with its host in ASCII (`café.com` becomes `xn--caf-dma.com`),
+ * and everything else as it was written. The scheme may be missing. A host
+ * that is none, like a `{{variable}}` left unresolved, gives `undefined`:
+ * whoever reads such a URL in pieces takes what comes before the odd character
+ * for the host, and the request, with its credentials, would go there. So does
+ * an address that starts with `@`, which curl takes for the name of a file.
+ */
+export function withAsciiHost(input: string): string | undefined {
+    const [, scheme, credentials, host, rest] = /^([a-z][a-z0-9+.-]*:\/\/)?([^/?#]*@)?(\[[^\]/?#]*\]|[^/?#:]*)(.*)$/is.exec(input)!;
+    if (scheme === undefined && credentials?.startsWith('@')) {
+        return undefined;
+    }
+    if (/^(?:\[[0-9a-f:.%]+\]|[a-z0-9._~-]+)$/i.test(host)) {
+        return input;
+    }
+    let ascii = '';
+    try {
+        // Only the host: `URL` would rewrite the rest.
+        ascii = new URL(`http://${host}/`).hostname;
+    } catch {
+        // Told below.
+    }
+    if (!/^[a-z0-9._~-]+$/i.test(ascii)) {
+        return undefined;
+    }
+    return `${scheme ?? ''}${credentials ?? ''}${ascii}${rest}`;
+}
+
+/**
  * The query parameters of a URL that may be bare (`/items?a=1&a=2`), in
  * order and with repeated names kept, as `url.parse(url, true).query` had
  * them. A `+` decodes to a space and a name without `=` has an empty value.

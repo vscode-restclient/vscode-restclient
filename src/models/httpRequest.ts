@@ -7,6 +7,8 @@ export class HttpRequest {
     public isCancelled: boolean;
     /** The `.http` document it came from: where its cookies and history go. */
     public documentUri?: string;
+    /** When the whole body is one file, sent as it is: its absolute path. `body` is then the stream that reads it. */
+    public bodyFile?: string;
     private _underlyingRequest: CancelableRequest<Response<Buffer>>;
     public constructor(
         public method: string,

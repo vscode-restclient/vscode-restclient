@@ -1,14 +1,17 @@
 import { availableTargets, HTTPSnippet } from 'httpsnippet';
-import { EOL } from 'os';
 import { Clipboard, env, ExtensionContext, l10n, QuickInputButtons, window } from 'vscode';
-import { hasProtocol } from '../core/urls';
+import { basicCredential } from '../core/authorization';
+import { isHeaderName, writeCurlCommand } from '../core/curlWriter';
+import { hasProtocol, withAsciiHost } from '../core/urls';
 import Logger from '../logger';
 import { IRestClientSettings, RequestSettings, RestClientSettings } from '../models/configurationSettings';
-import { HARCookie, HARHeader, HARHttpRequest, HARPostData } from '../models/harHttpRequest';
+import { HARHeader, HARHttpRequest, HARPostData } from '../models/harHttpRequest';
 import { HttpRequest } from '../models/httpRequest';
 import { RequestParserFactory } from '../models/requestParserFactory';
-import { base64 } from '../utils/misc';
+import { MimeUtility } from '../utils/mimeUtility';
+import { base64, isJSONString } from '../utils/misc';
 import { Selector } from '../utils/selector';
+import { convertStreamToBuffer } from '../utils/streamUtility';
 import { getCurrentTextDocument } from '../utils/workspaceUtility';
 import { CodeSnippetWebview } from '../views/codeSnippetWebview';
 
@@ -17,6 +20,21 @@ const encodeUrl = require('encodeurl');
 /** What the library takes: it fills in by itself the sizes and the HTTP version that our HAR does not carry. */
 type SnippetInput = ConstructorParameters<typeof HTTPSnippet>[0];
 type SnippetTarget = Parameters<HTTPSnippet['convert']>[0];
+
+/** A request as it goes on the wire: what every snippet is written from. */
+interface WireRequest {
+    method: string;
+    /** Without the scheme when the request was written without it. */
+    url: string;
+    headers: [string, string][];
+    /** `undefined` when there is none, and when it is not text: `bodyIsBinary` tells them apart. */
+    body?: string;
+    bodyIsBinary: boolean;
+    /** The body is a whole JSON document, said to be one. */
+    bodyIsJson: boolean;
+    /** When the whole body is one file, sent as it is: its absolute path. */
+    bodyFile?: string;
+}
 
 type CodeSnippetClient = {
     key: string;
@@ -57,11 +75,15 @@ export class CodeSnippetController {
         const requestSettings = new RequestSettings(metadatas);
         const settings: IRestClientSettings = new RestClientSettings(requestSettings);
 
-        // parse http request
-        const httpRequest = await RequestParserFactory.createRequestParser(text, settings).parseHttpRequest();
-
+        const written = await this.reported(async () => CodeSnippetController.onTheWire(
+            await RequestParserFactory.createRequestParser(text, settings).parseHttpRequest()));
+        if (!written) {
+            return;
+        }
         // Code in a program needs the scheme: without it `localhost:3000` reads as a scheme of its own.
-        const snippet = this.createSnippet(httpRequest)?.snippet;
+        const request = hasProtocol(written.url) ? written : { ...written, url: `http://${written.url}` };
+        // The list is not shown for a request no language can write.
+        const snippet = await this.reported(() => CodeSnippetController.createSnippet(request));
         if (!snippet) {
             return;
         }
@@ -106,13 +128,12 @@ export class CodeSnippetController {
                 const { key: tk, title: tt } = target!;
 
                 quickPick.hide();
-                try {
-                    // Inside the `try`: a target can fail on a request it has no way to write.
-                    const result = CodeSnippetController.asText(snippet.convert(tk as SnippetTarget, ck, {}));
+                await this.reported(async () => {
+                    const result = tk === 'shell' && ck === 'curl'
+                        ? CodeSnippetController.asCurl(request, true)
+                        : CodeSnippetController.asText(snippet.convert(tk as SnippetTarget, ck, {}));
                     await this._webview.render(result, `${tt}-${ct}`, tk);
-                } catch (reason) {
-                    CodeSnippetController.report(reason);
-                }
+                });
             }
         });
         quickPick.show();
@@ -134,97 +155,111 @@ export class CodeSnippetController {
         const requestSettings = new RequestSettings(metadatas);
         const settings: IRestClientSettings = new RestClientSettings(requestSettings);
 
-        // parse http request
-        const httpRequest = await RequestParserFactory.createRequestParser(text, settings).parseHttpRequest();
-
-        const created = this.createSnippet(httpRequest);
-        if (!created) {
-            return;
-        }
-        const { snippet, urlWithoutScheme } = created;
-        if (urlWithoutScheme !== undefined) {
-            // curl takes an address without scheme as it is.
-            snippet.requests[0].fullUrl = urlWithoutScheme;
-        }
-        let result: string;
-        try {
-            result = CodeSnippetController.asText(snippet.convert('shell', 'curl', process.platform === 'win32' ? { indent: false } : {}));
-        } catch (reason) {
-            CodeSnippetController.report(reason);
-            return;
-        }
-        await this.clipboard.writeText(result);
+        await this.reported(async () => {
+            const request = await CodeSnippetController.onTheWire(
+                await RequestParserFactory.createRequestParser(text, settings).parseHttpRequest());
+            // On Windows the command goes in one line, for whoever pastes it in a console that does not join them.
+            await this.clipboard.writeText(CodeSnippetController.asCurl(request, process.platform !== 'win32'));
+        });
     }
 
-    /**
-     * The request as the library takes it, or `undefined` when it does not
-     * take it, once the user has been told. An address without scheme gets
-     * `http://`, which the validation of the library asks for (#328), and is
-     * given back as it was in `urlWithoutScheme`.
-     */
-    private createSnippet(httpRequest: HttpRequest): { snippet: HTTPSnippet, urlWithoutScheme?: string } | undefined {
+    /** What `work` gives; `undefined` when it fails, once the user has been told. */
+    private async reported<T>(work: () => T | Promise<T>): Promise<T | undefined> {
         try {
-            const har = this.convertToHARHttpRequest(httpRequest);
-            const urlWithoutScheme = hasProtocol(har.url) ? undefined : har.url;
-            if (urlWithoutScheme !== undefined) {
-                har.url = `http://${urlWithoutScheme}`;
-            }
-            return { snippet: new HTTPSnippet(har as unknown as SnippetInput), urlWithoutScheme };
+            return await work();
         } catch (reason) {
-            CodeSnippetController.report(reason);
+            Logger.error('Unable to generate the code snippet:', reason);
+            window.showErrorMessage(l10n.t('The code snippet could not be generated: {0}', reason instanceof Error ? reason.message : String(reason)));
             return undefined;
         }
     }
 
-    private static report(reason: unknown) {
-        Logger.error('Unable to generate the code snippet:', reason);
-        window.showErrorMessage(l10n.t('The code snippet could not be generated: {0}', reason instanceof Error ? reason.message : String(reason)));
+    private static asCurl(request: WireRequest, multiline: boolean): string {
+        const { method, url, headers, bodyFile } = request;
+        let text = bodyFile === undefined ? CodeSnippetController.bodyText(request) : undefined;
+        // What an argument would change on Windows. JSON is told apart so that the command is one that
+        // can be pasted back in a .http file: an `ñ` is written `\u00f1`, which is the same document.
+        // A JSON document that is a lone string, `"/a"`, looks like a path all the same.
+        const pipeBody = process.platform === 'win32' && text !== undefined
+            && (request.bodyIsJson ? text.startsWith('"') : /[/\u0080-\uffff]/.test(text));
+        if (text !== undefined && request.bodyIsJson && process.platform === 'win32') {
+            text = text.replace(/[\u0080-\uffff]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+        }
+        const body = bodyFile !== undefined ? { file: bodyFile } : text !== undefined ? { text } : undefined;
+        return writeCurlCommand({ method, url, headers, body }, { multiline, pipeBody });
     }
 
-    private convertToHARHttpRequest(request: HttpRequest): HARHttpRequest {
-        // convert headers
-        const headers: HARHeader[] = [];
-        for (const key in request.headers) {
-            const headerValue = request.headers[key];
-            if (!headerValue) {
+    /** For every other language: the library reads a HAR, and refuses some requests with an exception. */
+    private static createSnippet(request: WireRequest): HTTPSnippet {
+        const { method, url, headers } = request;
+        const contentType = headers.find(([name]) => name.toLowerCase() === 'content-type')?.[1];
+        const text = CodeSnippetController.bodyText(request);
+        // No list of cookies: they are in their header, and given twice they are written twice.
+        const har = new HARHttpRequest(method, url, headers.map(([name, value]) => new HARHeader(name, value)), [],
+            text === undefined ? undefined : new HARPostData(contentType ?? 'application/json', text));
+        return new HTTPSnippet(har as unknown as SnippetInput);
+    }
+
+    private static bodyText(request: WireRequest): string | undefined {
+        if (request.bodyIsBinary) {
+            throw new Error(l10n.t('the body is not text'));
+        }
+        return request.body;
+    }
+
+    /** What Send Request would send, before the signatures that change each time (Digest, AWS). */
+    private static async onTheWire(request: HttpRequest): Promise<WireRequest> {
+        const headers: [string, string][] = [];
+        for (const name in request.headers) {
+            const value = request.headers[name];
+            if (value === undefined) {
                 continue;
             }
-            const headerValues = Array.isArray(headerValue) ? headerValue : [headerValue.toString()];
-            for (let value of headerValues) {
-                if (key.toLowerCase() === 'authorization') {
-                    value = CodeSnippetController.normalizeAuthHeader(value);
-                }
-                headers.push(new HARHeader(key, value));
+            if (!isHeaderName(name)) {
+                throw new Error(l10n.t('"{0}" is not the name of a header', name));
+            }
+            for (const each of Array.isArray(value) ? value : [value.toString()]) {
+                const credential = name.toLowerCase() === 'authorization' ? basicCredential(each) : undefined;
+                headers.push([name, credential === undefined ? each : `Basic ${base64(credential)}`]);
             }
         }
 
-        // convert cookie headers
-        const cookies: HARCookie[] = [];
-        const cookieHeader = headers.find(header => header.name.toLowerCase() === 'cookie');
-        if (cookieHeader) {
-            cookieHeader.value.split(';').forEach(pair => {
-                const [headerName, headerValue = ''] = pair.split('=', 2);
-                cookies.push(new HARCookie(headerName.trim(), headerValue.trim()));
-            });
+        const address = withAsciiHost(encodeUrl(request.url));
+        if (address === undefined) {
+            throw new Error(l10n.t('"{0}" has no valid host', request.url));
         }
+        if (/^[a-z][a-z0-9+.-]*:\//i.test(address) && !/^https?:\/\//i.test(address)) {
+            // curl would do it: read a `file:/path`, for one, with one slash or with two. Send Request
+            // does not, and WEBSOCKET is not a curl request. `localhost:3000/a` has no slash after the colon.
+            throw new Error(l10n.t('"{0}" is not an http or https address', request.url));
+        }
+        // `?ids[]=1` is sent as it is, but a bracket means something to curl, and the
+        // library refuses it, anywhere but around an IPv6 host (`[::1]`).
+        const encoded = (part: string | undefined) => (part ?? '').replace(/\[/g, '%5B').replace(/\]/g, '%5D');
+        const url = address.replace(/^([a-z][a-z0-9+.-]*:\/\/)?([^/?#]*@)?(\[[^\]/?#]*\])?(.*)$/is,
+            (_: string, scheme = '', credentials = '', ipv6 = '', rest = '') => scheme + encoded(credentials) + ipv6 + encoded(rest));
 
-        // convert body
-        let body: HARPostData | undefined;
-        if (request.body) {
-            const contentTypeHeader = headers.find(header => header.name.toLowerCase() === 'content-type');
-            const mimeType: string = contentTypeHeader?.value ?? 'application/json';
-            if (typeof request.body === 'string') {
-                const normalizedBody = request.body.split(EOL).reduce((prev, cur) => prev.concat(cur.trim()), '');
-                body = new HARPostData(mimeType, normalizedBody);
+        const wire: WireRequest = { method: request.method, url, headers, bodyIsBinary: false, bodyIsJson: false };
+        if (typeof request.body === 'string') {
+            wire.bodyIsBinary = request.body.includes('\0');
+            wire.body = request.body;
+        } else if (request.body) {
+            const content = await convertStreamToBuffer(request.body);
+            const text = content.toString('utf8');
+            if (text.includes('\0') || !Buffer.from(text, 'utf8').equals(content)) {
+                wire.bodyIsBinary = true;
             } else {
-                body = new HARPostData(mimeType, request.rawBody!);
+                wire.body = text;
             }
+            wire.bodyFile = request.bodyFile;
         }
-
-        // `?ids[]=1` is sent as it is, but the library refuses a bare bracket anywhere but in the host (`[::1]`).
-        const url: string = encodeUrl(request.url).replace(/^((?:[a-z][a-z0-9+.-]*:\/\/)?[^/?#]*)(.*)$/is,
-            (_: string, host: string, rest: string) => host + rest.replace(/\[/g, '%5B').replace(/\]/g, '%5D'));
-        return new HARHttpRequest(request.method, url, headers, cookies, body);
+        if (wire.body && MimeUtility.isJSON(request.contentType) && isJSONString(wire.body)) {
+            wire.bodyIsJson = true;
+            // The line breaks of a JSON document are no part of it, and code reads better without them.
+            wire.body = wire.body.split(/\r?\n/).map(line => line.trim()).join('');
+        }
+        wire.body = wire.body || undefined;
+        return wire;
     }
 
     public dispose() {
@@ -237,23 +272,5 @@ export class CodeSnippetController {
             throw new Error('unexpected result of httpsnippet');
         }
         return converted;
-    }
-
-    private static normalizeAuthHeader(authHeader: string) {
-        if (authHeader) {
-            const start = authHeader.indexOf(' ');
-            const scheme = authHeader.substr(0, start);
-            if (scheme.toLowerCase() === 'basic') {
-                const params = authHeader.substr(start).trim().split(' ');
-                if (params.length === 2) {
-                    return `Basic ${base64(`${params[0]}:${params[1]}`)}`;
-                } else if (params.length === 1 && params[0].includes(':')) {
-                    const [user, password] = params[0].split(':');
-                    return `Basic ${base64(`${user}:${password}`)}`;
-                }
-            }
-        }
-
-        return authHeader;
     }
 }

@@ -78,7 +78,7 @@ describe('Rest Client · a request as code', () => {
 
   it('P-139 · Copy Request As cURL: method, address, headers and a JSON body with a quote in it', async () => {
     const copied = await asCurl('POST https://example.com/items?a=1&b=2', 'Content-Type: application/json', 'User-Agent: p139-agent', 'X-Test: p139', '', '{"name": "it\'s"}');
-    assert.strictEqual(copied, `curl --request POST --url 'https://example.com/items?a=1&b=2' --header 'Content-Type: application/json' --header 'User-Agent: p139-agent' --header 'X-Test: p139' --data '{"name": "it'\\''s"}'`);
+    assert.strictEqual(copied, `curl --request POST --url 'https://example.com/items?a=1&b=2' --header 'User-Agent: p139-agent' --header 'Content-Type: application/json' --header 'X-Test: p139' --data-raw '{"name": "it'\\''s"}'`);
   });
 
   it('P-139 · Copy Request As cURL: a GET has no body, and an address without scheme stays without it', async () => {

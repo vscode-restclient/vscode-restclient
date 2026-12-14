@@ -21,20 +21,26 @@ export class HARParam implements HARNameValue {
 }
 
 export class HARPostData {
-    public params: HARParam[];
+    public params?: HARParam[];
     public constructor(public mimeType: string, public text: string) {
-        if (mimeType === 'application/x-www-form-urlencoded') {
-            if (text) {
-                text = decodeURIComponent(text.replace(/\+/g, '%20'));
-                this.params = [];
-                const pairs = text.split('&');
-                pairs.forEach(pair => {
+        if (mimeType === 'application/x-www-form-urlencoded' && text) {
+            try {
+                // Split first and decode each piece after: a `%26` inside a
+                // value is an `&` of that value, not the end of it.
+                this.params = text.split('&').map(pair => {
                     const [key, ...values] = pair.split('=');
-                    this.params.push(new HARParam(key, values.join('=')));
+                    return new HARParam(decodeFormText(key), decodeFormText(values.join('=')));
                 });
+            } catch {
+                // Not UTF-8 (`%E9`): there is no text to give, so the body goes as it is written.
+                this.mimeType = 'text/plain';
             }
         }
     }
+}
+
+function decodeFormText(text: string): string {
+    return decodeURIComponent(text.replace(/\+/g, '%20'));
 }
 
 export class HARHttpRequest {

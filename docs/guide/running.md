@@ -20,6 +20,16 @@ When you issue a request, a waiting spin icon will appear in the status bar unti
 
 If you need to quickly obtain the curl format of an HTTP request and save it to your clipboard, you can use a handy shortcut. Simply hit `F1` and select/type `Rest Client: Copy Request As cURL`. Alternatively, you can right-click in the editor and select `Copy Request As cURL.`
 
+The command is written for `bash` or `zsh` (Git Bash on Windows), not for `sh`, cmd or PowerShell. It carries what the `.http` file says as *Send Request* sends it: the body with its line breaks, a file given with `<` as `--data-binary @file`, the credentials of `Basic` encoded. A JSON document is copied in one line. On Windows, a body that is not JSON may go before the command, as `printf '%s' '…' | curl …`: as an argument of curl it would arrive changed. A command in that form cannot be pasted back in a `.http` file.
+
+What is not in the command:
+
+- **The cookies remembered** from earlier responses. Only those of a `Cookie` header of the request are.
+- **What the settings say about the connection**: redirects, which *Send Request* follows (add `--location`), the proxy, client certificates, and self-signed certificates, which it accepts (add `--insecure`).
+- **The signature of `Digest`, `AWS` and `COGNITO` credentials**, made for each request when it is sent. Their header is copied as you wrote it, and the server will not take it.
+
+Some requests give an error instead of a command: when the host is a variable that is not resolved, when the address is not `http` or `https`, and when a body that is not text is not a single file, such as a multipart with an image in it.
+
 ## Cancel Request
 
 If you want to cancel a processing request, click the waiting spin icon or use shortcut `Ctrl+Alt+K`(`Cmd+Alt+K` for macOS), or press `F1` and then select/type `Rest Client: Cancel Request`.

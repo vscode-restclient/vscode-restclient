@@ -2,6 +2,7 @@ import * as fs from 'fs-extra';
 import * as iconv from 'iconv-lite';
 import * as path from 'path';
 import { CookieJar, Store } from 'tough-cookie';
+import { basicCredential } from '../core/authorization';
 import { findHostCertificate } from '../core/hostCertificateMatcher';
 import { bareHostname, explicitPort, tryParseUrl } from '../core/urls';
 import { RequestHeaders, ResponseHeaders } from '../models/base';
@@ -239,21 +240,10 @@ export class HttpClient {
             const [scheme, user, ...args] = authorization.split(/\s+/);
             const normalizedScheme = scheme.toLowerCase();
             if (normalizedScheme === 'basic' && user !== undefined) {
-                // `Basic user:password` with colons or spaces INSIDE the
-                // password: split on the FIRST `:` of everything after the
-                // scheme. It used to split on every space and every `:`, so
-                // «admin:it's a total eclipse» arrived truncated (upstream
-                // #1419).
-                const rest = [user, ...args].join(' ');
-                const colon = rest.indexOf(':');
-                let credential: string | undefined;
-                if (colon >= 0) {
-                    credential = rest;
-                } else if (args.length > 0) {
-                    credential = `${user}:${args.join(' ')}`;
-                }
-                // With no `:` and no second argument, what is there is already
-                // the base64 of `user:password`: left untouched, as always.
+                // Colons and spaces inside the password included (upstream #1419).
+                // With no `:` and no second word, what is there is already the
+                // base64 of `user:password`: left untouched, as always.
+                const credential = basicCredential(authorization);
                 if (credential !== undefined) {
                     // The header is built here rather than left to `got` via
                     // `username`/`password`: got puts it in the URL, which
