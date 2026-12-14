@@ -45,11 +45,12 @@ export class CurlRequestParser implements RequestParser {
 
         // Several pieces of data are joined with `&`, as curl does. One alone may name a file.
         let body: string | fs.ReadStream | undefined;
+        let bodyFile: string | undefined;
         if (command.data.length > 0) {
             body = command.data.map(d => d.text).join('&');
             if (command.data.length === 1 && command.data[0].file) {
-                const fileAbsolutePath = await resolveRequestBodyPath(body.substring(1));
-                body = fileAbsolutePath ? fs.createReadStream(fileAbsolutePath) : body.substring(1);
+                bodyFile = await resolveRequestBodyPath(body.substring(1));
+                body = bodyFile ? fs.createReadStream(bodyFile) : body.substring(1);
             }
         }
 
@@ -60,6 +61,8 @@ export class CurlRequestParser implements RequestParser {
 
         const method = command.method ?? (body !== undefined ? 'POST' : 'GET');
 
-        return new HttpRequest(method, url, headers, body, body as string | undefined, name);
+        const request = new HttpRequest(method, url, headers, body, body as string | undefined, name);
+        request.bodyFile = bodyFile;
+        return request;
     }
 }

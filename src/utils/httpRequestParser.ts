@@ -122,7 +122,14 @@ export class HttpRequestParser implements RequestParser {
             requestLine.url = `${scheme}://${host}${requestLine.url}`;
         }
 
-        return new HttpRequest(requestLine.method, requestLine.url, headers, body, bodyLines.join(EOL), name);
+        const request = new HttpRequest(requestLine.method, requestLine.url, headers, body, bodyLines.join(EOL), name);
+        if (body && typeof body !== 'string' && bodyLines.length === 1 && !MimeUtility.isMultiPartFormData(contentTypeHeader)) {
+            const file = this.inputFileSyntax.exec(bodyLines[0])?.groups;
+            if (file && !file.processVariables) {
+                request.bodyFile = await resolveRequestBodyPath(file.filepath);
+            }
+        }
+        return request;
     }
 
     private async createGraphQlBody(variableLines: string[], contentTypeHeader: string | undefined, body: string | Stream | undefined) {

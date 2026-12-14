@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import { availableTargets, HTTPSnippet } from 'httpsnippet';
 import { basicCredential } from '../../core/authorization';
 import { readCurlCommand } from '../../core/curl';
-import { shellQuote, writeCurlCommand } from '../../core/curlWriter';
+import { isHeaderName, shellQuote, writeCurlCommand } from '../../core/curlWriter';
 import { withAsciiHost } from '../../core/urls';
 import { HARHeader, HARHttpRequest, HARPostData } from '../../models/harHttpRequest';
 
@@ -15,7 +15,7 @@ describe('a request written as code', () => {
         const texts = ['plain', 'it\'s "$HOME" `id` \\ ! #;|&', 'one\ntwo', 'one\r\n\ttwo\r\n', '@here', 'ñ €', '\\x41 \\n', '\x01f', '!\r', ' '];
         for (const text of texts) {
             for (const multiline of [false, true]) {
-                const command = writeCurlCommand({ method: 'POST', url: URL_, headers: [['X-Text', text.replace(/[\r\n]/g, ' ')], ['Content-Type', 'text/plain']], body: { text } }, multiline);
+                const command = writeCurlCommand({ method: 'POST', url: URL_, headers: [['X-Text', text.replace(/[\r\n]/g, ' ')], ['Content-Type', 'text/plain']], body: { text } }, { multiline });
                 const read = readCurlCommand(command);
                 assert.deepStrictEqual(read.unsupported, [], command);
                 assert.strictEqual(read.url, URL_);
@@ -37,11 +37,44 @@ describe('a request written as code', () => {
     });
 
     it('P-141 · a word is quoted only when it has to be', () => {
-        assert.strictEqual(shellQuote('https://a.com/b-c_d%20=:@^'), 'https://a.com/b-c_d%20=:@^');
+        assert.strictEqual(shellQuote('https://a.com/b-c_d%20:@'), 'https://a.com/b-c_d%20:@');
+        // zsh expands these at the start of a word: `=ls` is /bin/ls.
+        assert.strictEqual(shellQuote('=ls'), "'=ls'");
+        assert.strictEqual(shellQuote('^a'), "'^a'");
         assert.strictEqual(shellQuote(''), "''");
         assert.strictEqual(shellQuote('a~b'), "'a~b'");
         assert.strictEqual(shellQuote("it's"), "'it'\\''s'");
-        assert.strictEqual(shellQuote("a\r\n'b'\\!"), "$'a\\r\\n\\'b\\'\\\\\\x21'");
+        assert.strictEqual(shellQuote("a\r\n'b'\\!"), "$'a\\r\\n\\047b\\047\\\\\\041'");
+        assert.strictEqual(shellQuote('\x017'), "$'\\0017'", 'the digit after is not taken in');
+    });
+
+    it('P-141 · in a shell that does not know $\'…\' the text stays inside its quotes: nothing of it is run', () => {
+        // To such a shell it is a `$` and a plain '…': the first quote inside would be its end.
+        for (const text of ["\t';echo INJECTED;#", "\r'\\';id;'", "\x01\\'$(id)'"]) {
+            const quoted = shellQuote(text);
+            assert.ok(quoted.startsWith("$'") && quoted.endsWith("'"), quoted);
+            assert.ok(!quoted.slice(2, -1).includes("'"), quoted);
+        }
+    });
+
+    it('P-141 · nothing is taken for a file by curl: an address or a header name that starts with @', () => {
+        for (const url of ['@.env', '@../../.ssh/id_rsa', '@', '@host/a']) {
+            assert.strictEqual(withAsciiHost(url), undefined, url);
+        }
+        assert.strictEqual(withAsciiHost('http://@host/a'), 'http://@host/a');
+        for (const name of ['@hdr', '', 'a b', 'a:b', 'ñ', "a\n"]) {
+            assert.strictEqual(isHeaderName(name), false, name);
+        }
+        assert.ok(isHeaderName('X-Amz_Date.1'));
+    });
+
+    it('P-141 · a body by the pipe, and the empty one that POST, PUT and PATCH say they have', () => {
+        assert.strictEqual(writeCurlCommand({ method: 'POST', url: URL_, headers: [['content-type', 'text/plain']], body: { text: "/a 'b" } }, { pipeBody: true }),
+            `printf '%s' '/a '\\''b' | curl --request POST --url ${URL_} --header 'content-type: text/plain' --data-binary @-`);
+        for (const method of ['POST', 'PUT', 'PATCH']) {
+            assert.ok(writeCurlCommand({ method, url: URL_, headers: [] }).endsWith(" --data-raw ''"), method);
+        }
+        assert.ok(!writeCurlCommand({ method: 'DELETE', url: URL_, headers: [] }).includes('--data'));
     });
 
     it('P-141 · the host goes in ASCII and nothing else changes; one that is none gives undefined', () => {

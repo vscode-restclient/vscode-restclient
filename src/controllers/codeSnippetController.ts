@@ -1,7 +1,7 @@
 import { availableTargets, HTTPSnippet } from 'httpsnippet';
 import { Clipboard, env, ExtensionContext, l10n, QuickInputButtons, window } from 'vscode';
 import { basicCredential } from '../core/authorization';
-import { writeCurlCommand } from '../core/curlWriter';
+import { isHeaderName, writeCurlCommand } from '../core/curlWriter';
 import { hasProtocol, withAsciiHost } from '../core/urls';
 import Logger from '../logger';
 import { IRestClientSettings, RequestSettings, RestClientSettings } from '../models/configurationSettings';
@@ -10,7 +10,6 @@ import { HttpRequest } from '../models/httpRequest';
 import { RequestParserFactory } from '../models/requestParserFactory';
 import { MimeUtility } from '../utils/mimeUtility';
 import { base64, isJSONString } from '../utils/misc';
-import { resolveRequestBodyPath } from '../utils/requestParserUtil';
 import { Selector } from '../utils/selector';
 import { convertStreamToBuffer } from '../utils/streamUtility';
 import { getCurrentTextDocument } from '../utils/workspaceUtility';
@@ -76,10 +75,8 @@ export class CodeSnippetController {
         const requestSettings = new RequestSettings(metadatas);
         const settings: IRestClientSettings = new RestClientSettings(requestSettings);
 
-        // parse http request
-        const httpRequest = await RequestParserFactory.createRequestParser(text, settings).parseHttpRequest();
-
-        const written = await this.reported(() => CodeSnippetController.onTheWire(httpRequest));
+        const written = await this.reported(async () => CodeSnippetController.onTheWire(
+            await RequestParserFactory.createRequestParser(text, settings).parseHttpRequest()));
         if (!written) {
             return;
         }
@@ -158,11 +155,9 @@ export class CodeSnippetController {
         const requestSettings = new RequestSettings(metadatas);
         const settings: IRestClientSettings = new RestClientSettings(requestSettings);
 
-        // parse http request
-        const httpRequest = await RequestParserFactory.createRequestParser(text, settings).parseHttpRequest();
-
         await this.reported(async () => {
-            const request = await CodeSnippetController.onTheWire(httpRequest);
+            const request = await CodeSnippetController.onTheWire(
+                await RequestParserFactory.createRequestParser(text, settings).parseHttpRequest());
             // On Windows the command goes in one line, for whoever pastes it in a console that does not join them.
             await this.clipboard.writeText(CodeSnippetController.asCurl(request, process.platform !== 'win32'));
         });
@@ -182,13 +177,14 @@ export class CodeSnippetController {
     private static asCurl(request: WireRequest, multiline: boolean): string {
         const { method, url, headers, bodyFile } = request;
         let text = bodyFile === undefined ? CodeSnippetController.bodyText(request) : undefined;
+        // What an argument would change on Windows. JSON is told apart so that the command is one that
+        // can be pasted back in a .http file: an `ñ` is written `\u00f1`, which is the same document.
+        const pipeBody = process.platform === 'win32' && text !== undefined && !request.bodyIsJson && /[/\u0080-\uffff]/.test(text);
         if (text !== undefined && request.bodyIsJson && process.platform === 'win32') {
-            // curl for Windows takes its arguments in the code page of the system: an `ñ` would
-            // not arrive in UTF-8. In JSON it can be written as `\u00f1`, which is the same document.
             text = text.replace(/[\u0080-\uffff]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
         }
         const body = bodyFile !== undefined ? { file: bodyFile } : text !== undefined ? { text } : undefined;
-        return writeCurlCommand({ method, url, headers, body }, multiline);
+        return writeCurlCommand({ method, url, headers, body }, { multiline, pipeBody });
     }
 
     /** For every other language: the library reads a HAR, and refuses some requests with an exception. */
@@ -217,6 +213,9 @@ export class CodeSnippetController {
             if (value === undefined) {
                 continue;
             }
+            if (!isHeaderName(name)) {
+                throw new Error(l10n.t('"{0}" is not the name of a header', name));
+            }
             for (const each of Array.isArray(value) ? value : [value.toString()]) {
                 const credential = name.toLowerCase() === 'authorization' ? basicCredential(each) : undefined;
                 headers.push([name, credential === undefined ? each : `Basic ${base64(credential)}`]);
@@ -227,13 +226,19 @@ export class CodeSnippetController {
         if (address === undefined) {
             throw new Error(l10n.t('"{0}" has no valid host', request.url));
         }
+        if (hasProtocol(address) && !/^https?:/i.test(address)) {
+            // curl would do it: read a `file://`, for one. Send Request does not, and WEBSOCKET is not a curl request.
+            throw new Error(l10n.t('"{0}" is not an http or https address', request.url));
+        }
         // `?ids[]=1` is sent as it is, but a bracket means something to curl, and the
-        // library refuses it anywhere but in the host (`[::1]`).
-        const url = address.replace(/^((?:[a-z][a-z0-9+.-]*:\/\/)?[^/?#]*)(.*)$/is,
-            (_: string, host: string, rest: string) => host + rest.replace(/\[/g, '%5B').replace(/\]/g, '%5D'));
+        // library refuses it, anywhere but around an IPv6 host (`[::1]`).
+        const encoded = (part: string | undefined) => (part ?? '').replace(/\[/g, '%5B').replace(/\]/g, '%5D');
+        const url = address.replace(/^([a-z][a-z0-9+.-]*:\/\/)?([^/?#]*@)?(\[[^\]/?#]*\])?(.*)$/is,
+            (_: string, scheme = '', credentials = '', ipv6 = '', rest = '') => scheme + encoded(credentials) + ipv6 + encoded(rest));
 
         const wire: WireRequest = { method: request.method, url, headers, bodyIsBinary: false, bodyIsJson: false };
         if (typeof request.body === 'string') {
+            wire.bodyIsBinary = request.body.includes('\0');
             wire.body = request.body;
         } else if (request.body) {
             const content = await convertStreamToBuffer(request.body);
@@ -243,8 +248,7 @@ export class CodeSnippetController {
             } else {
                 wire.body = text;
             }
-            const onlyFile = typeof request.rawBody === 'string' ? /^<[ \t]+(\S[^\r\n]*?)[ \t]*$/.exec(request.rawBody)?.[1] : undefined;
-            wire.bodyFile = onlyFile && await resolveRequestBodyPath(onlyFile);
+            wire.bodyFile = request.bodyFile;
         }
         if (wire.body && MimeUtility.isJSON(request.contentType) && isJSONString(wire.body)) {
             wire.bodyIsJson = true;
