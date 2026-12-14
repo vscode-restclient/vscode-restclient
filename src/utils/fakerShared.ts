@@ -18,7 +18,26 @@
  * which no server parses and which changes from one machine to the next.
  */
 function asText(value: unknown): string {
-    return value instanceof Date ? value.toISOString() : String(value);
+    if (value instanceof Date) {
+        return value.toISOString();
+    }
+    // #119: String() of an object is `[object Object]`, which is never what
+    // was meant. An object goes as JSON on one line, as a value of
+    // `http-client.env.json` that is not text does. A list of plain values
+    // keeps its commas (`-49.3647,-42.8772`); a list with an object or
+    // another list inside goes as JSON too, for the same reason.
+    if (typeof value === 'object' && value !== null && !(Array.isArray(value) && value.every(isPlain))) {
+        return JSON.stringify(value);
+    }
+    if (typeof value === 'function') {
+        throw new Error('it returns a function, which has no text');
+    }
+    return String(value);
+}
+
+/** What String() reads well inside a list: neither an object nor a function. A Date counts as an object here, so it travels in ISO form. */
+function isPlain(value: unknown): boolean {
+    return value === null || (typeof value !== 'object' && typeof value !== 'function');
 }
 
 /** `internet.email` -> value; an error when the path does not exist in faker. */

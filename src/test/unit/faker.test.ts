@@ -22,9 +22,45 @@ describe('faker: {{$faker module.property [params]}} (ported from rest-client-ne
     });
 
     it('P-60 · a property that is not a function returns its value', () => {
-        // faker.definitions exists and is not a function: any leaf of data will do.
-        const r = resolveFakerPath(faker, 'science.chemicalElement');
-        assert.ok('value' in r, JSON.stringify(r));
+        // A leaf of Faker's own data: no call is made to get it.
+        const r = resolveFakerPath(faker, 'definitions.metadata.title');
+        assert.ok('value' in r && r.value.length > 0 && !r.value.includes('[object'), JSON.stringify(r));
+    });
+
+    // #119: these six return an object, and String() made `[object Object]` of it.
+    it('P-119 · a method that returns an object gives it as JSON on one line, never [object Object]', () => {
+        for (const method of ['science.chemicalElement', 'science.unit', 'airline.airport', 'airline.airline', 'airline.airplane', 'finance.currency']) {
+            const r = resolveFakerPath(faker, method);
+            assert.ok('value' in r, `${method}: ${JSON.stringify(r)}`);
+            assert.ok(!r.value.includes('[object'), `${method}: ${r.value}`);
+            assert.ok(!/[\r\n]/.test(r.value), `${method} on one line: ${r.value}`);
+            const read = JSON.parse(r.value);
+            assert.ok(read && typeof read === 'object' && !Array.isArray(read) && Object.keys(read).length > 0, `${method}: ${r.value}`);
+        }
+        const element = JSON.parse((resolveFakerPath(faker, 'science.chemicalElement') as { value: string }).value);
+        assert.deepStrictEqual(Object.keys(element).sort(), ['atomicNumber', 'name', 'symbol']);
+        assert.strictEqual(typeof element.atomicNumber, 'number');
+    });
+
+    it('P-119 · a list of plain values keeps its commas, and a list with objects inside is JSON', () => {
+        const coordinates = resolveFakerPath(faker, 'location.nearbyGPSCoordinate');
+        assert.ok('value' in coordinates && /^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/.test(coordinates.value), JSON.stringify(coordinates));
+
+        // What the shared function does with values Faker could return, without depending on which method returns them.
+        const made = { plain: () => [1, 'a', true, null], nested: () => [[1, 2], [3, 4]], objects: () => [{ a: 1 }, { a: 2 }], when: () => ({ at: new Date(0) }), fn: () => () => 1 };
+        const of = (name: string) => resolveFakerPath({ made }, `made.${name}`);
+        assert.deepStrictEqual(of('plain'), { value: '1,a,true,' });
+        assert.deepStrictEqual(of('nested'), { value: '[[1,2],[3,4]]' });
+        assert.deepStrictEqual(of('objects'), { value: '[{"a":1},{"a":2}]' });
+        assert.deepStrictEqual(of('when'), { value: '{"at":"1970-01-01T00:00:00.000Z"}' });
+        const fn = of('fn');
+        assert.ok('error' in fn && fn.error.includes('returns a function'), JSON.stringify(fn));
+    });
+
+    it('P-119 · the runner sends the same JSON as the editor', () => {
+        const output = substitute('{"element": {{$faker science.chemicalElement}}}', {});
+        const body = JSON.parse(output);
+        assert.deepStrictEqual(Object.keys(body.element).sort(), ['atomicNumber', 'name', 'symbol']);
     });
 
     it('P-61 · the regex accepts a bare path and a path with parameters', () => {

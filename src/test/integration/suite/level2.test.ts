@@ -424,4 +424,19 @@ describe('faker in the editor (lazy loading)', () => {
     assert.ok(/%40|@/.test(email), `no parece un email: ${email || text.slice(0, 200)}`);
     assert.ok(!email.includes('faker'), 'the variable was left unresolved');
   });
+
+  // #119: the server received the text `[object Object]`.
+  it('P-119 · a Faker method that returns an object is sent as JSON, which a JSON body takes as it is', async function () {
+    this.timeout(60000);
+    const file = write('faker-object.http', j(
+      `POST ${BASE}/echo`,
+      'Content-Type: application/json',
+      'X-Test: faker-object-mark',
+      '',
+      '{"element": {{$faker science.chemicalElement}}}',
+    ));
+    const text = await sendFile(file, 0, 'faker-object-mark', 40);
+    assert.ok(!text.includes('[object'), text.slice(0, 400));
+    assert.ok(text.includes('atomicNumber') && text.includes('symbol'), `the object did not arrive: ${text.slice(0, 400)}`);
+  });
 });
