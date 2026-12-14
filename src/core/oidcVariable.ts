@@ -23,10 +23,16 @@ export interface OidcVariable {
 const NAME = '$oidcAccessToken';
 const FORCE_NEW = 'new';
 
+/** A port a server can be asked to listen on: 0 would be "any", and the redirect would name none. */
+function isPort(value: string): boolean {
+    return /^[0-9]{1,5}$/.test(value) && Number(value) >= 1 && Number(value) <= 65535;
+}
+
 /**
  * Reads the text of the variable, `$oidcAccessToken` included. A word is
  * `new`, or `name:value` with one of the names above and a value; anything
- * else is kept in `notUnderstood`, and so is a name given a second time.
+ * else is kept in `notUnderstood`, and so is a name given a second time, a
+ * value with a brace in it, and a `callbackPort` that is not a port.
  *
  * `scopes:` is a list separated by commas, with no space: a space ends the
  * value, and the scope after it is a word that is not understood. Empty items
@@ -53,7 +59,11 @@ export function readOidcVariable(text: string): OidcVariable {
             && OIDC_PARAMETERS.includes(name)
             && value !== ''
             && result.values[name] === undefined
-            && (name !== 'callbackPort' || /^[0-9]+$/.test(value));
+            // A value is taken as written. A brace is a `{{variable}}` meant
+            // to be expanded inside it, which does not happen: the text of the
+            // variable ends at the first `}}`.
+            && !/[{}]/.test(value)
+            && (name !== 'callbackPort' || isPort(value));
         if (!readable) {
             result.notUnderstood.push(word);
             continue;

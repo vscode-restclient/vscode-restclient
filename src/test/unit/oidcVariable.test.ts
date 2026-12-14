@@ -70,6 +70,24 @@ describe('what is written after $oidcAccessToken', () => {
         assert.strictEqual(read.values.callbackPort, undefined);
     });
 
+    it('P-118 · a value with a brace is not understood: a {{variable}} inside the parameters is not expanded, and its halves are not values', () => {
+        // What the reader gets of `{{$oidcAccessToken clientId:{{clientId}} …}}`: the text up to the first `}}`.
+        assert.deepStrictEqual(readOidcVariable('$oidcAccessToken clientId:{{clientId').notUnderstood, ['clientId:{{clientId']);
+        const read = readOidcVariable(`$oidcAccessToken clientId:abc ${ENDPOINTS} audience:{{aud`);
+        assert.deepStrictEqual(read.notUnderstood, ['audience:{{aud']);
+        assert.strictEqual(read.values.audience, undefined);
+        assert.deepStrictEqual(readOidcVariable(`$oidcAccessToken clientId:abc ${ENDPOINTS} scopes:a}`).notUnderstood, ['scopes:a}']);
+    });
+
+    it('P-118 · callbackPort is a port a server can listen on: from 1 to 65535', () => {
+        const port = (value: string) => readOidcVariable(`$oidcAccessToken clientId:abc ${ENDPOINTS} callbackPort:${value}`);
+        assert.strictEqual(port('1').values.callbackPort, '1');
+        assert.strictEqual(port('65535').values.callbackPort, '65535');
+        for (const wrong of ['0', '65536', '99999', '123456', '-1', '80.0']) {
+            assert.deepStrictEqual(port(wrong).notUnderstood, [`callbackPort:${wrong}`], wrong);
+        }
+    });
+
     it('P-118 · empty items of the list of scopes are dropped, and a list of nothing but commas is not a value', () => {
         assert.strictEqual(readOidcVariable(`$oidcAccessToken clientId:abc ${ENDPOINTS} scopes:openid,,profile,`).values.scopes, 'openid,profile');
         assert.deepStrictEqual(readOidcVariable(`$oidcAccessToken clientId:abc ${ENDPOINTS} scopes:,,`).notUnderstood, ['scopes:,,']);

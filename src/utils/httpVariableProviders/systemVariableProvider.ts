@@ -74,7 +74,7 @@ export class SystemVariableProvider implements HttpVariableProvider {
 
     /** `$random.integer(1,9)` has no space: the name is whatever comes before the parenthesis. */
     private static nameOf(name: string): string {
-        return name.split(' ').filter(Boolean)[0].replace(/\(.*$/, '');
+        return name.split(/\s+/).filter(Boolean)[0].replace(/\(.*$/, '');
     }
 
     public async get(name: string, document: TextDocument, context: HttpVariableContext): Promise<HttpVariable> {

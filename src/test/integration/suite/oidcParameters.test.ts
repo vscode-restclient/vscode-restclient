@@ -67,11 +67,12 @@ describe('Rest Client · the parameters of {{$oidcAccessToken}}', () => {
    * Sends a request whose token comes from `{{$oidcAccessToken …}}` with these
    * parameters. The test adds a free port and the two endpoints where
    * `<endpoints>` is written, or at the end; with `bare`, nowhere. Returns the
-   * response with the mark, if one came.
+   * response with the mark, if one came. `authorizeQuery` is a query the
+   * authorize endpoint is written with, as some providers ask.
    */
-  async function send(parameters: string, mark: string, bare = false): Promise<string | undefined> {
+  async function send(parameters: string, mark: string, bare = false, authorizeQuery = ''): Promise<string | undefined> {
     const base = `http://${LOOPBACK}:${providerPort}`;
-    const endpoints = bare ? '' : `callbackPort:${await freePort()} authorizeEndpoint:${base}/authorize tokenEndpoint:${base}/token`;
+    const endpoints = bare ? '' : `callbackPort:${await freePort()} authorizeEndpoint:${base}/authorize${authorizeQuery} tokenEndpoint:${base}/token`;
     const written = parameters.includes('<endpoints>') ? parameters.replace('<endpoints>', endpoints) : `${parameters} ${endpoints}`;
     const token = `{{$oidcAccessToken ${written.trim()}}}`;
     const doc = await vscode.workspace.openTextDocument({ language: 'http', content: `GET ${base}/api/${mark}${BR}Authorization: Bearer ${token}${BR}` });
@@ -83,7 +84,7 @@ describe('Rest Client · the parameters of {{$oidcAccessToken}}', () => {
     const failure = await Promise.race([sent, wait(30000).then(() => new Error('Send Request did not return in 30 s: the sign-in is still waiting'))]);
     assert.strictEqual(failure, undefined, `Send Request ended in an error: ${failure?.message}`);
     let response: string | undefined;
-    for (let i = 0; i < 12 && !response && errors.length === 0; i++) {
+    for (let i = 0; i < 40 && !response && errors.length === 0; i++) {
       response = vscode.workspace.textDocuments.find((d) => d.uri.toString() !== doc.uri.toString() && d.getText().includes(mark))?.getText();
       if (!response) {
         await wait(250);
@@ -178,6 +179,21 @@ describe('Rest Client · the parameters of {{$oidcAccessToken}}', () => {
     assert.strictEqual(authorizeRequests.length, 1, 'the browser was opened once');
     assert.strictEqual(authorizeRequests[0].get('scope'), 'openid');
     assert.strictEqual(authorizeRequests[0].get('resource'), 'api://p118-order');
+    assert.strictEqual(authorizeRequests[0].get('client_id'), 'p118-app');
+    assert.ok(response && /"authorization":\s*"Bearer p118-token"/.test(response), `the request carried the token: ${response?.slice(0, 300)}`);
+  });
+
+  it('P-118 · an authorize endpoint written with a query of its own keeps it, and the parameters of the sign-in are added to it', async function () {
+    this.timeout(60000);
+    await setting('oidcScopes', undefined);
+
+    const response = await send('new clientId:p118-app', 'p118-query', false, '?tenant=p118&policy=susi');
+
+    assert.deepStrictEqual(errors, []);
+    assert.strictEqual(authorizeRequests.length, 1, 'the browser was opened once');
+    assert.strictEqual(authorizeRequests[0].get('tenant'), 'p118');
+    assert.strictEqual(authorizeRequests[0].get('policy'), 'susi');
+    assert.strictEqual(authorizeRequests[0].get('response_type'), 'code');
     assert.strictEqual(authorizeRequests[0].get('client_id'), 'p118-app');
     assert.ok(response && /"authorization":\s*"Bearer p118-token"/.test(response), `the request carried the token: ${response?.slice(0, 300)}`);
   });

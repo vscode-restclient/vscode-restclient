@@ -462,7 +462,8 @@ export class OidcClient {
 
     const searchParams = new URLSearchParams(params as [string, string][]);
 
-    const uri = Uri.parse(`${this.authorizeEndpoint}?${searchParams.toString()}`);
+    // An endpoint may come with a query of its own (a tenant, a policy): ours is added to it.
+    const uri = Uri.parse(`${this.authorizeEndpoint}${this.authorizeEndpoint.includes('?') ? '&' : '?'}${searchParams.toString()}`);
 
     remoteOutput.appendLine(`Login URI: ${uri.toString(true)}`);
 

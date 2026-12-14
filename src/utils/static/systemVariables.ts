@@ -106,7 +106,8 @@ export function getSystemVariableSnippets(): HttpElement[] {
             ElementType.SystemVariable,
             null,
             Constants.OidcDescription,
-            new SnippetString(`{{$\${name:${Constants.OidcVariableName.slice(1)}}}}`)
+            // With the three parameters it cannot do without: alone it is never sent.
+            new SnippetString(`{{$\${name:${Constants.OidcVariableName.slice(1)}} clientId:\${1:id} authorizeEndpoint:\${2:url} tokenEndpoint:\${3:url}}}`)
         ),
         new HttpElement(
             Constants.AzureActiveDirectoryV2TokenVariableName,
