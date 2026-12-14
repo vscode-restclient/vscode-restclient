@@ -144,7 +144,8 @@ describe('Rest Client · a copied cURL command sends what Send Request sends', (
     ['quote-tab', 'a quote after a control character, with what looks like a command', () => [`POST ${base}/quote`, 'Content-Type: text/plain', '', "\t';echo p141;#"]],
     ['no-body', 'a POST with no body, which says so', () => [`POST ${base}/no-body`, 'X-Test: p141']],
     ['head', 'a HEAD', () => [`HEAD ${base}/head`, 'X-Test: p141']],
-    ['method', 'a QUERY, with its body', () => [`QUERY ${base}/method`, 'Content-Type: text/plain', '', 'select']],
+    // The server of this test runs on the Node of VS Code, and that of the oldest one does not know QUERY.
+    ['method', 'a method other than the usual ones, with its body', () => [`${http.METHODS.includes('QUERY') ? 'QUERY' : 'SEARCH'} ${base}/method`, 'Content-Type: text/plain', '', 'select']],
     ['file', 'a file as the body, binary', () => {
       fs.writeFileSync(path.join(folder, "it's a file.bin"), Buffer.from([0, 1, 2, 13, 10, 255, 254, 39, 64]));
       return [`POST ${base}/file`, 'Content-Type: application/octet-stream', '', "< ./it's a file.bin"];
