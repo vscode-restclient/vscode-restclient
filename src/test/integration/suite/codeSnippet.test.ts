@@ -131,7 +131,7 @@ describe('Rest Client · a request as code', () => {
     await vscode.env.clipboard.writeText('p139-before');
     await vscode.commands.executeCommand('rest-client.copy-codesnippet');
     const code = await vscode.env.clipboard.readText();
-    assert.ok(code.includes('import requests') && code.includes('https://example.com/p139-snippet') && code.includes('p139'), code);
+    assert.ok(code.includes('import requests') && code.includes('url = "https://example.com/p139-snippet"') && code.includes('p139'), code);
     assert.deepStrictEqual(errors, []);
   });
 
