@@ -33,7 +33,6 @@ export const AzureActiveDirectoryV2TokenDescription = "Prompts to sign in to Azu
 
 export const OidcVariableName = "$oidcAccessToken";
 export const OidcDescription = "Prompts to sign in to an Oidc provider and adds the token to the request";
-export const OIdcForceNewOption = "new";
 
 
 /**

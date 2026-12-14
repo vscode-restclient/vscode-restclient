@@ -131,6 +131,35 @@ As there, case-equivalent keys that are the best match for the domain and name d
 
 A domain for which no entry gives a certificate gets a warning and a server over plain HTTP. The warning names the keys written with a port, when there are any.
 
+## OpenID Connect
+
+`{{$oidcAccessToken}}` signs in to an OpenID Connect or OAuth 2.0 provider in the browser, with the authorization code flow and PKCE, and gives the access token. The token is also copied to the clipboard.
+
+```http
+GET https://api.example.com/me
+Authorization: Bearer {{$oidcAccessToken clientId:my-app authorizeEndpoint:https://login.example.com/authorize tokenEndpoint:https://login.example.com/token scopes:openid,profile,email audience:https://api.example.com}}
+```
+
+After the name come `new` and `name:value` pairs, separated by spaces, in any order. A value has no spaces.
+
+| Written | What it is |
+|---|---|
+| `clientId:` | The client id registered with the provider. Required. |
+| `authorizeEndpoint:` | Where the browser is sent to sign in. Required. |
+| `tokenEndpoint:` | Where the code is exchanged for the token. Required. |
+| `scopes:` | The scopes to ask for, separated by commas and with no space: `scopes:openid,profile`. Those of `rest-client.oidcScopes` are added. |
+| `audience:` | Sent to the provider as `resource`. |
+| `callbackPort:` | The port of the local server that receives the callback. `7777` when not given. |
+| `callbackDomain:` | The host of the callback when it is not `localhost`. The callback is then `https`, with the certificate of [the section above](#the-certificate-of-the-oidc-callback-server). |
+| `issuer:` | Accepted and not used: the two endpoints say where to go. |
+| `new` | Signs in again, instead of using the token kept from an earlier sign-in. |
+
+The redirect URI to register with the provider is `http://localhost:7777`, or `https://<callbackDomain>:<callbackPort>` with the values given.
+
+With no `scopes:` and nothing in `rest-client.oidcScopes`, the sign-in carries an empty `scope`, and what the provider gives then is up to the provider.
+
+A word that is not one of those, a name written twice, a `callbackPort` that is not a number or a required parameter left out stops the request before any sign-in: it is not sent, and the message says which word was not understood or what is missing. A scope after a space is such a word: `scopes:openid profile` is not sent, because of `profile`.
+
 ## Azure Active Directory(Azure AD)
 
 Azure AD is Microsoft’s multi-tenant, cloud-based directory and identity management service, you can refer to the [System Variables](variables.md#system-variables) section for more details.

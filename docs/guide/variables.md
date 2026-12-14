@@ -164,6 +164,7 @@ System variables provide a pre-defined set of variables that can be used in any 
 
   `clientId:<clientid>`: Optional. Identifier of the application registration to use to obtain the token. Default uses an application registration created specifically for this plugin.
 
+- `{{$oidcAccessToken [new] clientId:<id> authorizeEndpoint:<url> tokenEndpoint:<url> [scopes:<scope[,scope]>] [audience:<audience>] [callbackPort:<port>] [callbackDomain:<host>]}}`: Signs in to an OpenID Connect provider in the browser and adds the access token. The parameters go in any order; see [OpenID Connect](authentication.md#openid-connect).
 - `{{$guid}}`: Add a RFC 4122 v4 UUID
 - `{{$processEnv [%]envVarName}}`: Allows the resolution of a local machine environment variable to a string value. A typical use case is for secret keys that you don't want to commit to source control.
   For example: Define a shell environment variable in `.bashrc` or similar on windows

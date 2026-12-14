@@ -64,7 +64,11 @@ export class VariableProcessor {
         if (/^\$secret\b/.test(name)) {
             return 'secret not provided';
         }
-        if (/^\$(?:oidcAccessToken|aadV2Token|aadToken)\b/.test(name)) {
+        if (/^\$oidcAccessToken\b/.test(name)) {
+            // Reading what was written signs in nowhere, so it can be asked again.
+            return SystemVariableProvider.oidcProblem(name) ?? l10n.t('no token was obtained');
+        }
+        if (/^\$(?:aadV2Token|aadToken)\b/.test(name)) {
             return l10n.t('no token was obtained');
         }
         const context = { rawRequest: '', parsedRequest: '' };

@@ -278,7 +278,9 @@ export class SystemSettings implements IRestClientSettings {
         this._previewResponsePanelTakeFocus = restClientSettings.get<boolean>("previewResponsePanelTakeFocus", true);
         this._hostCertificates = restClientSettings.get<HostCertificates>("certificates", {});
         this._oidcCertificates = Object.assign({}, restClientSettings.get<HostCertificates>("oidcCertificates", {}));
-        this._oidcScopes = restClientSettings.get<string[]>("oidcScopes", ['openid', 'profile', 'email']);
+        // The manifest gives [] as the default, so that is what has always applied:
+        // the fallback here said openid, profile and email, and never came into play.
+        this._oidcScopes = restClientSettings.get<string[]>("oidcScopes", []);
         this._disableHighlightResponseBodyForLargeResponse = restClientSettings.get<boolean>("disableHighlightResponseBodyForLargeResponse", true);
         this._disableAddingHrefLinkForLargeResponse = restClientSettings.get<boolean>("disableAddingHrefLinkForLargeResponse", true);
         this._largeResponseBodySizeLimitInMB = restClientSettings.get<number>("largeResponseBodySizeLimitInMB", 5);

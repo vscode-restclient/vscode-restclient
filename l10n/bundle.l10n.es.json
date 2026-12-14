@@ -63,6 +63,8 @@
     "taken by a \"# @set\" line: send that request first, with this environment selected": "lo toma una línea \"# @set\": envía antes esa petición, con este entorno seleccionado",
     "it is defined, but it came inside another value, which is not expanded again": "está definida, pero llegó dentro de otro valor, que no se vuelve a expandir",
     "no token was obtained": "no se obtuvo ningún token",
+    "it does not understand {0}: after the name it takes \"new\" and name:value pairs separated by spaces ({1}), each one once, with the scopes separated by commas": "no entiende {0}: tras el nombre admite \"new\" y pares nombre:valor separados por espacios ({1}), cada uno una sola vez, con los scopes separados por comas",
+    "it needs {0}": "le falta {0}",
     "it refers to itself, directly or through other file variables": "se refiere a sí misma, directamente o a través de otras variables del fichero",
     "Variable that # @set gives a value to": "Variable a la que # @set da un valor",
     "Header of the last response of this request": "Cabecera de la última respuesta de esta petición",
