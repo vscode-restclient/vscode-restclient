@@ -36,7 +36,10 @@ describe('Rest Client · a request as code', () => {
     const created = vscode.window.createQuickPick;
     let pick: vscode.QuickPick<vscode.QuickPickItem> | undefined;
     (vscode.window as { createQuickPick: unknown }).createQuickPick = () => {
-      pick = created.call(vscode.window);
+      const made = created.call(vscode.window);
+      // The list closes when the window loses the focus, which on a test machine means nothing.
+      made.ignoreFocusOut = true;
+      pick = made;
       return pick;
     };
     try {
@@ -83,6 +86,37 @@ describe('Rest Client · a request as code', () => {
     assert.ok(copied.startsWith('curl --request GET --url '), copied);
     assert.ok(copied.includes('localhost:3000/a?b=1') && !copied.includes('http://'), copied);
     assert.ok(!copied.includes('--data'), copied);
+  });
+
+  it('P-139 · Copy Request As cURL: brackets in the query, as PHP and Rails write them, and those of an IPv6 host left alone', async () => {
+    const copied = await asCurl('GET https://example.com/a?ids[]=1&f[b]=2');
+    assert.ok(copied.includes("'https://example.com/a?ids%5B%5D=1&f%5Bb%5D=2'"), copied);
+    const ipv6 = await asCurl('GET http://[::1]:3000/a[1]?ids[]=1');
+    assert.ok(ipv6.includes("'http://[::1]:3000/a%5B1%5D?ids%5B%5D=1'"), ipv6);
+  });
+
+  it('P-139 · a request the library refuses gives an error, in both commands, and the clipboard stays as it was', async () => {
+    for (const command of ['rest-client.copy-request-as-curl', 'rest-client.generate-codesnippet']) {
+      await open('GET http://[::1/a');
+      await vscode.env.clipboard.writeText('p139-before');
+      await vscode.commands.executeCommand(command);
+      assert.strictEqual(errors.length, 1, `${command}: ${JSON.stringify(errors)}`);
+      assert.ok(errors[0].startsWith('The code snippet could not be generated: '), errors[0]);
+      assert.strictEqual(await vscode.env.clipboard.readText(), 'p139-before');
+    }
+  });
+
+  it('P-139 · Generate Code Snippet: an address without scheme is written with http, so that the host is the host', async function () {
+    this.timeout(60000);
+    await open('GET localhost:3000/p139-host');
+    await generate('Python', 'Requests');
+    let code = '';
+    for (let i = 0; i < 40 && !code.includes('p139-host'); i++) {
+      await wait(250);
+      await vscode.commands.executeCommand('rest-client.copy-codesnippet');
+      code = await vscode.env.clipboard.readText();
+    }
+    assert.ok(code.includes('"http://localhost:3000/p139-host"'), code);
   });
 
   it('P-139 · Generate Code Snippet: language, then library, and the panel carries the code, which can be copied', async function () {

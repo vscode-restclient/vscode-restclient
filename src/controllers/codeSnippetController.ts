@@ -60,8 +60,11 @@ export class CodeSnippetController {
         // parse http request
         const httpRequest = await RequestParserFactory.createRequestParser(text, settings).parseHttpRequest();
 
-        const harHttpRequest = this.convertToHARHttpRequest(httpRequest);
-        const snippet = new HTTPSnippet(harHttpRequest as unknown as SnippetInput);
+        // Code in a program needs the scheme: without it `localhost:3000` reads as a scheme of its own.
+        const snippet = this.createSnippet(httpRequest)?.snippet;
+        if (!snippet) {
+            return;
+        }
 
         let target: Pick<CodeSnippetTarget, 'key' | 'title'> | undefined = undefined;
 
@@ -82,6 +85,10 @@ export class CodeSnippetController {
         });
         quickPick.onDidAccept(async () => {
             const selectedItem = quickPick.selectedItems[0];
+            if (!selectedItem) {
+                // Enter with a filter that matches nothing.
+                return;
+            }
             if (quickPick.step === 1) {
                 quickPick.value = '';
                 quickPick.step++;
@@ -104,8 +111,7 @@ export class CodeSnippetController {
                     const result = CodeSnippetController.asText(snippet.convert(tk as SnippetTarget, ck, {}));
                     await this._webview.render(result, `${tt}-${ct}`, tk);
                 } catch (reason) {
-                    Logger.error('Unable to preview generated code snippet:', reason);
-                    window.showErrorMessage(l10n.t('The code snippet could not be generated: {0}', reason instanceof Error ? reason.message : String(reason)));
+                    CodeSnippetController.report(reason);
                 }
             }
         });
@@ -131,19 +137,48 @@ export class CodeSnippetController {
         // parse http request
         const httpRequest = await RequestParserFactory.createRequestParser(text, settings).parseHttpRequest();
 
-        const harHttpRequest = this.convertToHARHttpRequest(httpRequest);
-        const addPrefix = !hasProtocol(harHttpRequest.url);
-        const originalUrl = harHttpRequest.url;
-        if (addPrefix) {
-            // Add protocol for url that doesn't specify protocol to pass the HTTPSnippet validation #328
-            harHttpRequest.url = `http://${originalUrl}`;
+        const created = this.createSnippet(httpRequest);
+        if (!created) {
+            return;
         }
-        const snippet = new HTTPSnippet(harHttpRequest as unknown as SnippetInput);
-        if (addPrefix) {
-            snippet.requests[0].fullUrl = originalUrl;
+        const { snippet, urlWithoutScheme } = created;
+        if (urlWithoutScheme !== undefined) {
+            // curl takes an address without scheme as it is.
+            snippet.requests[0].fullUrl = urlWithoutScheme;
         }
-        const result = CodeSnippetController.asText(snippet.convert('shell', 'curl', process.platform === 'win32' ? { indent: false } : {}));
+        let result: string;
+        try {
+            result = CodeSnippetController.asText(snippet.convert('shell', 'curl', process.platform === 'win32' ? { indent: false } : {}));
+        } catch (reason) {
+            CodeSnippetController.report(reason);
+            return;
+        }
         await this.clipboard.writeText(result);
+    }
+
+    /**
+     * The request as the library takes it, or `undefined` when it does not
+     * take it, once the user has been told. An address without scheme gets
+     * `http://`, which the validation of the library asks for (#328), and is
+     * given back as it was in `urlWithoutScheme`.
+     */
+    private createSnippet(httpRequest: HttpRequest): { snippet: HTTPSnippet, urlWithoutScheme?: string } | undefined {
+        try {
+            const har = this.convertToHARHttpRequest(httpRequest);
+            const urlWithoutScheme = hasProtocol(har.url) ? undefined : har.url;
+            if (urlWithoutScheme !== undefined) {
+                har.url = `http://${urlWithoutScheme}`;
+            }
+            return { snippet: new HTTPSnippet(har as unknown as SnippetInput), urlWithoutScheme };
+        } catch (reason) {
+            CodeSnippetController.report(reason);
+            return undefined;
+        }
+    }
+
+    private static report(reason: unknown) {
+        Logger.error('Unable to generate the code snippet:', reason);
+        window.showErrorMessage(l10n.t('The code snippet could not be generated: {0}', reason instanceof Error ? reason.message : String(reason)));
     }
 
     private convertToHARHttpRequest(request: HttpRequest): HARHttpRequest {
@@ -186,17 +221,20 @@ export class CodeSnippetController {
             }
         }
 
-        return new HARHttpRequest(request.method, encodeUrl(request.url), headers, cookies, body);
+        // `?ids[]=1` is sent as it is, but the library refuses a bare bracket anywhere but in the host (`[::1]`).
+        const url: string = encodeUrl(request.url).replace(/^((?:[a-z][a-z0-9+.-]*:\/\/)?[^/?#]*)(.*)$/is,
+            (_: string, host: string, rest: string) => host + rest.replace(/\[/g, '%5B').replace(/\]/g, '%5D'));
+        return new HARHttpRequest(request.method, url, headers, cookies, body);
     }
 
     public dispose() {
         this._webview.dispose();
     }
 
-    /** One request in, one text out: the library also answers `false` (unknown language) or a list (several requests, or none). */
+    /** One request in, one text out. The types of the library also allow `false` (unknown language) and a list (several requests). */
     private static asText(converted: string | false | string[]): string {
         if (typeof converted !== 'string') {
-            throw new Error(l10n.t('this request cannot be written as code'));
+            throw new Error('unexpected result of httpsnippet');
         }
         return converted;
     }
