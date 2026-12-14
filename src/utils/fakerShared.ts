@@ -18,18 +18,53 @@
  * which no server parses and which changes from one machine to the next.
  */
 function asText(value: unknown): string {
-    return value instanceof Date ? value.toISOString() : String(value);
+    if (value instanceof Date) {
+        return value.toISOString();
+    }
+    // #119: String() of an object is `[object Object]`, which is never what
+    // was meant. An object goes as JSON on one line, as a value of
+    // `http-client.env.json` that is not text does. A list of plain values
+    // keeps its commas (`-49.3647,-42.8772`); a list with an object or
+    // another list inside goes as JSON too, for the same reason.
+    if (typeof value === 'object' && value !== null && !(Array.isArray(value) && value.every(isPlain))) {
+        let json: string | undefined;
+        try {
+            json = JSON.stringify(value);
+        } catch {
+            // A module of Faker (`{{$faker science}}`) or a whole category of
+            // its data: Faker's own error there is four lines about locales.
+            json = undefined;
+        }
+        if (json === undefined) {
+            throw new Error('the path does not end in a method or a value');
+        }
+        return json;
+    }
+    if (typeof value === 'function') {
+        throw new Error('it returns a function, which has no text');
+    }
+    return String(value);
+}
+
+/** What String() reads well inside a list: neither an object nor a function. A Date counts as an object here, so it travels in ISO form. */
+function isPlain(value: unknown): boolean {
+    return value === null || (typeof value !== 'object' && typeof value !== 'function');
 }
 
 /** `internet.email` -> value; an error when the path does not exist in faker. */
 export function resolveFakerPath(faker: unknown, path: string, params?: string): { value: string } | { error: string } {
     const parts = path.split('.');
     let target: any = faker;
-    for (const part of parts) {
-        target = target?.[part];
-        if (target === undefined || target === null) {
-            return { error: `Faker method not found: ${path}` };
+    try {
+        for (const part of parts) {
+            target = target?.[part];
+            if (target === undefined || target === null) {
+                return { error: `Faker method not found: ${path}` };
+            }
         }
+    } catch {
+        // Faker's data throws on a name it does not have (`definitions.person.nope`), instead of giving undefined.
+        return { error: `Faker method not found: ${path}` };
     }
     try {
         if (typeof target === 'function') {

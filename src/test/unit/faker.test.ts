@@ -22,9 +22,58 @@ describe('faker: {{$faker module.property [params]}} (ported from rest-client-ne
     });
 
     it('P-60 · a property that is not a function returns its value', () => {
-        // faker.definitions exists and is not a function: any leaf of data will do.
-        const r = resolveFakerPath(faker, 'science.chemicalElement');
-        assert.ok('value' in r, JSON.stringify(r));
+        // A leaf of Faker's own data: no call is made to get it.
+        const r = resolveFakerPath(faker, 'definitions.metadata.title');
+        assert.deepStrictEqual(r, { value: 'English' });
+    });
+
+    // #119: these seven return an object, and String() made `[object Object]` of it.
+    it('P-119 · a method that returns an object gives it as JSON on one line, never [object Object]', () => {
+        for (const method of ['science.chemicalElement', 'science.unit', 'airline.airport', 'airline.airline', 'airline.airplane', 'finance.currency', 'location.language']) {
+            const r = resolveFakerPath(faker, method);
+            assert.ok('value' in r, `${method}: ${JSON.stringify(r)}`);
+            assert.ok(!r.value.includes('[object'), `${method}: ${r.value}`);
+            assert.ok(!/[\r\n]/.test(r.value), `${method} on one line: ${r.value}`);
+            const read = JSON.parse(r.value);
+            assert.ok(read && typeof read === 'object' && !Array.isArray(read) && Object.keys(read).length > 0, `${method}: ${r.value}`);
+        }
+        const element = JSON.parse((resolveFakerPath(faker, 'science.chemicalElement') as { value: string }).value);
+        assert.deepStrictEqual(Object.keys(element).sort(), ['atomicNumber', 'name', 'symbol']);
+        assert.strictEqual(typeof element.atomicNumber, 'number');
+    });
+
+    it('P-119 · a list of plain values keeps its commas, and a list with objects inside is JSON', () => {
+        const coordinates = resolveFakerPath(faker, 'location.nearbyGPSCoordinate');
+        assert.ok('value' in coordinates && /^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/.test(coordinates.value), JSON.stringify(coordinates));
+
+        // What the shared function does with values Faker could return, without depending on which method returns them.
+        const circular: { self?: unknown } = {};
+        circular.self = circular;
+        const made = {
+            plain: () => [1, 'a', true, null], nested: () => [[1, 2], [3, 4]], objects: () => [{ a: 1 }, { a: 2 }],
+            when: () => ({ at: new Date(0) }), dates: () => [new Date(0)], fn: () => () => 1, circular: () => circular,
+        };
+        const of = (name: string) => resolveFakerPath({ made }, `made.${name}`);
+        assert.deepStrictEqual(of('plain'), { value: '1,a,true,' });
+        assert.deepStrictEqual(of('nested'), { value: '[[1,2],[3,4]]' });
+        assert.deepStrictEqual(of('objects'), { value: '[{"a":1},{"a":2}]' });
+        assert.deepStrictEqual(of('when'), { value: '{"at":"1970-01-01T00:00:00.000Z"}' });
+        assert.deepStrictEqual(of('dates'), { value: '["1970-01-01T00:00:00.000Z"]' });
+        const fn = of('fn');
+        assert.ok('error' in fn && fn.error.includes('returns a function'), JSON.stringify(fn));
+        assert.deepStrictEqual(of('circular'), { error: 'Faker error: the path does not end in a method or a value' });
+    });
+
+    it('P-119 · a path that stops at a module, or names data Faker does not have, is an error in a line, not Faker\'s own about locales', () => {
+        assert.deepStrictEqual(resolveFakerPath(faker, 'science'), { error: 'Faker error: the path does not end in a method or a value' });
+        assert.deepStrictEqual(resolveFakerPath(faker, 'definitions'), { error: 'Faker error: the path does not end in a method or a value' });
+        assert.deepStrictEqual(resolveFakerPath(faker, 'definitions.person.nope'), { error: 'Faker method not found: definitions.person.nope' });
+    });
+
+    it('P-119 · the runner sends the object as JSON too: the function is shared', () => {
+        const output = substitute('{"element": {{$faker science.chemicalElement}}}', {});
+        const body = JSON.parse(output);
+        assert.deepStrictEqual(Object.keys(body.element).sort(), ['atomicNumber', 'name', 'symbol']);
     });
 
     it('P-61 · the regex accepts a bare path and a path with parameters', () => {
@@ -78,6 +127,11 @@ describe('faker: the completion list generated at build time (scripts/generate-f
             const r = resolveFakerPath(faker, entry.path, params);
             assert.ok('value' in r, `${entry.path}: ${JSON.stringify(r)}`);
             assert.ok(!r.value.includes('[object Object]'), `${entry.path} gives ${r.value}`);
+            // #119: an object is JSON now, so the text no longer tells that a
+            // listed method gives one. The value itself does.
+            const method = entry.path.split('.').reduce((at: any, part) => at[part], faker as any);
+            const raw = method(...(params ? params.trim().split(/\s+/).map(p => isNaN(Number(p)) ? p : Number(p)) : []));
+            assert.ok(raw instanceof Date || typeof raw !== 'object' || raw === null, `${entry.path} gives an object or a list: ${String(raw)}`);
         }
     });
 

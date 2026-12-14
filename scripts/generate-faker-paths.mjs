@@ -16,12 +16,12 @@
 // - its .d.ts says what they take and return, and carries the JSDoc.
 //
 // A .http file can only pass space-separated words and numbers, and the value
-// is turned into text with String() (toISOString() for a Date). So a method is
-// listed only when one of its signatures needs nothing but strings, numbers or
-// booleans, and returns a primitive or a Date. That leaves out what would only
-// ever produce "[object Object]" or an error: helpers.arrayElement (needs an
-// array), science.chemicalElement (returns an object), date.between (needs
-// { from, to }).
+// is turned into text (toISOString() for a Date). So a method is listed only
+// when one of its signatures needs nothing but strings, numbers or booleans,
+// and returns a primitive or a Date. That leaves out what a line cannot call or
+// cannot take a single value from: helpers.arrayElement (needs an array),
+// date.between (needs { from, to }), science.chemicalElement (returns an
+// object: typed by hand it is sent as JSON since #119, but it is not offered).
 // The types are not the whole story: color.cmyk has an overload returning a
 // string, but the call a .http line makes returns an array. So each method is
 // also called, the way the completion inserts it, with a fixed seed:
@@ -94,7 +94,7 @@ function acceptsPrimitive(type) {
     return (type.flags & (ts.TypeFlags.StringLike | ts.TypeFlags.NumberLike | ts.TypeFlags.Any | ts.TypeFlags.Unknown)) !== 0;
 }
 
-/** String() of it reads as a value, not "[object Object]". */
+/** It reads as one value: neither an object nor a list. */
 function printable(type) {
     if (type.isUnion()) {
         return type.types.every(printable);
