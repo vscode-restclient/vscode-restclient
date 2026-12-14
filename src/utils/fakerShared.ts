@@ -27,7 +27,18 @@ function asText(value: unknown): string {
     // keeps its commas (`-49.3647,-42.8772`); a list with an object or
     // another list inside goes as JSON too, for the same reason.
     if (typeof value === 'object' && value !== null && !(Array.isArray(value) && value.every(isPlain))) {
-        return JSON.stringify(value);
+        let json: string | undefined;
+        try {
+            json = JSON.stringify(value);
+        } catch {
+            // A module of Faker (`{{$faker science}}`) or a whole category of
+            // its data: Faker's own error there is four lines about locales.
+            json = undefined;
+        }
+        if (json === undefined) {
+            throw new Error('the path does not end in a method or a value');
+        }
+        return json;
     }
     if (typeof value === 'function') {
         throw new Error('it returns a function, which has no text');
@@ -44,11 +55,16 @@ function isPlain(value: unknown): boolean {
 export function resolveFakerPath(faker: unknown, path: string, params?: string): { value: string } | { error: string } {
     const parts = path.split('.');
     let target: any = faker;
-    for (const part of parts) {
-        target = target?.[part];
-        if (target === undefined || target === null) {
-            return { error: `Faker method not found: ${path}` };
+    try {
+        for (const part of parts) {
+            target = target?.[part];
+            if (target === undefined || target === null) {
+                return { error: `Faker method not found: ${path}` };
+            }
         }
+    } catch {
+        // Faker's data throws on a name it does not have (`definitions.person.nope`), instead of giving undefined.
+        return { error: `Faker method not found: ${path}` };
     }
     try {
         if (typeof target === 'function') {

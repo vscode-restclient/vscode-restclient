@@ -437,6 +437,11 @@ describe('faker in the editor (lazy loading)', () => {
     ));
     const text = await sendFile(file, 0, 'faker-object-mark', 40);
     assert.ok(!text.includes('[object'), text.slice(0, 400));
-    assert.ok(text.includes('atomicNumber') && text.includes('symbol'), `the object did not arrive: ${text.slice(0, 400)}`);
+    // The server echoes the body it received as a JSON string: read twice, it is the body as sent.
+    const received = /"received":\s*("(?:[^"\\]|\\.)*")/.exec(text)?.[1];
+    assert.ok(received, `no body in the echo: ${text.slice(0, 400)}`);
+    const body = JSON.parse(JSON.parse(received));
+    assert.deepStrictEqual(Object.keys(body.element).sort(), ['atomicNumber', 'name', 'symbol']);
+    assert.strictEqual(typeof body.element.atomicNumber, 'number');
   });
 });

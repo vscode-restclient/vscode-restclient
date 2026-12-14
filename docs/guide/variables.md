@@ -254,6 +254,6 @@ Date: {{$datetime rfc1123}}
 
 `{{$faker internet.email}}` calls any [Faker](https://fakerjs.dev) method, with its arguments after the path (`{{$faker string.alphanumeric 12}}`). Typing `{{$faker ` completes the methods a `.http` line can actually call, each with Faker's description and examples; deprecated ones and those needing an object or returning an object or an array are left out. A date is sent in ISO form (`2021-12-03T05:40:44.408Z`).
 
-A method typed by hand that returns an object is sent as JSON on one line: `{{$faker science.chemicalElement}}` gives `{"symbol":"H","name":"Hydrogen","atomicNumber":1}`. In a JSON body it is written without quotes around it, `{"element": {{$faker science.chemicalElement}}}`. A list of plain values is sent with commas between them (`-49.3647,-42.8772`).
+A method typed by hand that returns an object is sent as JSON on one line: `{{$faker science.chemicalElement}}` gives `{"symbol":"H","name":"Hydrogen","atomicNumber":1}`. In a JSON body it is written without quotes around it, `{"element": {{$faker science.chemicalElement}}}`; with quotes the body is no longer valid JSON. A list of plain values is sent with commas between them: `{{$faker location.nearbyGPSCoordinate}}` gives `-49.3647,-42.8772`.
 
 {% endraw %}
