@@ -68,10 +68,10 @@ describe('a request written as code', () => {
         assert.ok(isHeaderName('X-Amz_Date.1'));
     });
 
-    it('P-141 · a body by the pipe, and the empty one that POST, PUT and PATCH say they have', () => {
+    it('P-141 · a body by the pipe, and the empty one of the methods that say they have none', () => {
         assert.strictEqual(writeCurlCommand({ method: 'POST', url: URL_, headers: [['content-type', 'text/plain']], body: { text: "/a 'b" } }, { pipeBody: true }),
             `printf '%s' '/a '\\''b' | curl --request POST --url ${URL_} --header 'content-type: text/plain' --data-binary @-`);
-        for (const method of ['POST', 'PUT', 'PATCH']) {
+        for (const method of ['POST', 'PUT', 'PATCH', 'PROPFIND']) {
             assert.ok(writeCurlCommand({ method, url: URL_, headers: [] }).endsWith(" --data-raw ''"), method);
         }
         assert.ok(!writeCurlCommand({ method: 'DELETE', url: URL_, headers: [] }).includes('--data'));

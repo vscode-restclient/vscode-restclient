@@ -1,5 +1,6 @@
 import * as fs from 'fs-extra';
 import { EOL } from 'os';
+import * as path from 'path';
 import { Stream } from 'stream';
 import type { IRestClientSettings } from '../models/configurationSettings';
 import { FormParamEncodingStrategy } from '../models/formParamEncodingStrategy';
@@ -126,7 +127,9 @@ export class HttpRequestParser implements RequestParser {
         if (body && typeof body !== 'string' && bodyLines.length === 1 && !MimeUtility.isMultiPartFormData(contentTypeHeader)) {
             const file = this.inputFileSyntax.exec(bodyLines[0])?.groups;
             if (file && !file.processVariables) {
-                request.bodyFile = await resolveRequestBodyPath(file.filepath);
+                // `/dir/file` is absolute on Windows too, and is on the current drive: whoever else reads it has to know which.
+                const filePath = await resolveRequestBodyPath(file.filepath);
+                request.bodyFile = filePath && path.resolve(filePath);
             }
         }
         return request;

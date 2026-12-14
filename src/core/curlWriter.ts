@@ -41,8 +41,8 @@ export function isHeaderName(name: string): boolean {
 export function writeCurlCommand(request: RequestForCurl, style: CurlStyle = {}): string {
     const { method, url, headers } = request;
     const given = (name: string) => headers.some(([each]) => each.toLowerCase() === name);
-    // These say how long their body is even when there is none; curl says it only when told of an empty one.
-    const body = request.body ?? (/^(POST|PUT|PATCH)$/.test(method) ? { text: '' } : undefined);
+    // Node says `Content-Length: 0` for every method but these; curl says it only when told of an empty body.
+    const body = request.body ?? (/^(GET|HEAD|DELETE|OPTIONS|TRACE|CONNECT)$/.test(method) ? undefined : { text: '' });
 
     const parts = [method === 'HEAD' && !body ? 'curl --head' : `curl --request ${shellQuote(method)}`, `--url ${shellQuote(url)}`];
     if (given('accept-encoding')) {

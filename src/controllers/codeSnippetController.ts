@@ -179,7 +179,9 @@ export class CodeSnippetController {
         let text = bodyFile === undefined ? CodeSnippetController.bodyText(request) : undefined;
         // What an argument would change on Windows. JSON is told apart so that the command is one that
         // can be pasted back in a .http file: an `ñ` is written `\u00f1`, which is the same document.
-        const pipeBody = process.platform === 'win32' && text !== undefined && !request.bodyIsJson && /[/\u0080-\uffff]/.test(text);
+        // A JSON document that is a lone string, `"/a"`, looks like a path all the same.
+        const pipeBody = process.platform === 'win32' && text !== undefined
+            && (request.bodyIsJson ? text.startsWith('"') : /[/\u0080-\uffff]/.test(text));
         if (text !== undefined && request.bodyIsJson && process.platform === 'win32') {
             text = text.replace(/[\u0080-\uffff]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
         }
@@ -226,8 +228,9 @@ export class CodeSnippetController {
         if (address === undefined) {
             throw new Error(l10n.t('"{0}" has no valid host', request.url));
         }
-        if (hasProtocol(address) && !/^https?:/i.test(address)) {
-            // curl would do it: read a `file://`, for one. Send Request does not, and WEBSOCKET is not a curl request.
+        if (/^[a-z][a-z0-9+.-]*:\//i.test(address) && !/^https?:\/\//i.test(address)) {
+            // curl would do it: read a `file:/path`, for one, with one slash or with two. Send Request
+            // does not, and WEBSOCKET is not a curl request. `localhost:3000/a` has no slash after the colon.
             throw new Error(l10n.t('"{0}" is not an http or https address', request.url));
         }
         // `?ids[]=1` is sent as it is, but a bracket means something to curl, and the

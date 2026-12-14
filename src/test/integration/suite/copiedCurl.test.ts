@@ -77,7 +77,7 @@ describe('Rest Client · a copied cURL command sends what Send Request sends', (
     const command = await copied();
     assert.deepStrictEqual(errors, []);
     // Nothing is run but a curl command for the server of this test.
-    assert.ok(/^(printf '%s' [\s\S]* \| )?curl --/.test(command) && command.includes(` --url ${base}/`) || command.includes(` --url '${base}/`), command);
+    assert.ok(/^(printf '%s' [\s\S]* \| )?curl --/.test(command) && (command.includes(` --url ${base}/`) || command.includes(` --url '${base}/`)), command);
     received.length = 0;
     await vscode.commands.executeCommand('rest-client.request');
     assert.strictEqual(received.length, 1, `Send Request: ${received.length} requests; ${JSON.stringify(errors)}`);
@@ -143,6 +143,16 @@ describe('Rest Client · a copied cURL command sends what Send Request sends', (
     ['paths-form', 'a form with paths in it', () => [`POST ${base}/paths`, FORM, '', 'path=/usr/bin&b=/c:/d']],
     ['quote-tab', 'a quote after a control character, with what looks like a command', () => [`POST ${base}/quote`, 'Content-Type: text/plain', '', "\t';echo p141;#"]],
     ['no-body', 'a POST with no body, which says so', () => [`POST ${base}/no-body`, 'X-Test: p141']],
+    ['propfind', 'a PROPFIND with no body, which says so too', () => [`PROPFIND ${base}/no-body`]],
+    ['delete', 'a DELETE with no body, which says nothing', () => [`DELETE ${base}/no-body`]],
+    ['json-string', 'a JSON document that is a string and looks like a path', () => [`POST ${base}/json`, 'Content-Type: application/json', '', '"/usr/bin"']],
+    ['file-root', 'a file given from the root, without its drive on Windows', () => {
+      const file = path.join(folder, 'root.txt');
+      fs.writeFileSync(file, 'from the root');
+      // Only when the folder is on the current drive, which is the one such a path means.
+      const bare = file.replace(/^[a-z]:/i, '').replace(/\\/g, '/');
+      return [`POST ${base}/file`, 'Content-Type: text/plain', '', `< ${path.resolve(bare).toLowerCase() === file.toLowerCase() ? bare : file}`];
+    }],
     ['head', 'a HEAD', () => [`HEAD ${base}/head`, 'X-Test: p141']],
     // The server of this test runs on the Node of VS Code, and that of the oldest one does not know QUERY.
     ['method', 'a method other than the usual ones, with its body', () => [`${http.METHODS.includes('QUERY') ? 'QUERY' : 'SEARCH'} ${base}/method`, 'Content-Type: text/plain', '', 'select']],
@@ -224,7 +234,7 @@ describe('Rest Client · a copied cURL command sends what Send Request sends', (
   });
 
   it('P-141 · what would make curl read a file of this machine, or is no http request, gives an error and no command', async () => {
-    for (const line of ['GET @.env', 'GET file://localhost/etc/passwd', 'WEBSOCKET ws://example.com/a', `GET ${'http://example.com/a'}${BR}@headers: x`]) {
+    for (const line of ['GET @.env', 'GET file://localhost/etc/passwd', 'GET file:/etc/passwd', 'GET FILE:/etc/passwd', 'GET dict:/127.0.0.1:1/x', 'WEBSOCKET ws://example.com/a', `GET ${'http://example.com/a'}${BR}@headers: x`]) {
       await open('refused', [line]);
       assert.strictEqual(await copied(), 'p141-before', line);
       assert.strictEqual(errors.length, 1, `${line}: ${JSON.stringify(errors)}`);

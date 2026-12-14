@@ -1,4 +1,5 @@
 import * as fs from 'fs-extra';
+import * as path from 'path';
 import { CurlCommandError, curlProblem, readCurlCommand } from '../core/curl';
 import { RequestHeaders } from '../models/base';
 import type { IRestClientSettings } from '../models/configurationSettings';
@@ -62,7 +63,7 @@ export class CurlRequestParser implements RequestParser {
         const method = command.method ?? (body !== undefined ? 'POST' : 'GET');
 
         const request = new HttpRequest(method, url, headers, body, body as string | undefined, name);
-        request.bodyFile = bodyFile;
+        request.bodyFile = bodyFile && path.resolve(bodyFile);
         return request;
     }
 }

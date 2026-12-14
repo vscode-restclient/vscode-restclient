@@ -20,7 +20,7 @@ When you issue a request, a waiting spin icon will appear in the status bar unti
 
 If you need to quickly obtain the curl format of an HTTP request and save it to your clipboard, you can use a handy shortcut. Simply hit `F1` and select/type `Rest Client: Copy Request As cURL`. Alternatively, you can right-click in the editor and select `Copy Request As cURL.`
 
-The command is written for `bash` or `zsh` (Git Bash on Windows), not for `sh`, cmd or PowerShell. It carries what the `.http` file says as *Send Request* sends it: the body with its line breaks, a file given with `<` as `--data-binary @file`, the credentials of `Basic` encoded. A JSON document is copied in one line. On Windows, a body that is not JSON may go before the command, as `printf '%s' '…' | curl …`: as an argument of curl it would arrive changed.
+The command is written for `bash` or `zsh` (Git Bash on Windows), not for `sh`, cmd or PowerShell. It carries what the `.http` file says as *Send Request* sends it: the body with its line breaks, a file given with `<` as `--data-binary @file`, the credentials of `Basic` encoded. A JSON document is copied in one line. On Windows, a body that is not JSON may go before the command, as `printf '%s' '…' | curl …`: as an argument of curl it would arrive changed. A command in that form cannot be pasted back in a `.http` file.
 
 What is not in the command:
 
