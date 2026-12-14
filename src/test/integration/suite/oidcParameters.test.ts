@@ -65,13 +65,15 @@ describe('Rest Client · the parameters of {{$oidcAccessToken}}', () => {
 
   /**
    * Sends a request whose token comes from `{{$oidcAccessToken …}}` with these
-   * parameters, to which the test adds the two endpoints and a free port
-   * unless `bare` is given. Returns the response with the mark, if one came.
+   * parameters. The test adds a free port and the two endpoints where
+   * `<endpoints>` is written, or at the end; with `bare`, nowhere. Returns the
+   * response with the mark, if one came.
    */
   async function send(parameters: string, mark: string, bare = false): Promise<string | undefined> {
     const base = `http://${LOOPBACK}:${providerPort}`;
-    const rest = bare ? '' : ` callbackPort:${await freePort()} authorizeEndpoint:${base}/authorize tokenEndpoint:${base}/token`;
-    const token = `{{$oidcAccessToken ${parameters}${rest}}}`;
+    const endpoints = bare ? '' : `callbackPort:${await freePort()} authorizeEndpoint:${base}/authorize tokenEndpoint:${base}/token`;
+    const written = parameters.includes('<endpoints>') ? parameters.replace('<endpoints>', endpoints) : `${parameters} ${endpoints}`;
+    const token = `{{$oidcAccessToken ${written.trim()}}}`;
     const doc = await vscode.workspace.openTextDocument({ language: 'http', content: `GET ${base}/api/${mark}${BR}Authorization: Bearer ${token}${BR}` });
     await vscode.window.showTextDocument(doc, { preview: false });
     authorizeRequests.length = 0;
@@ -151,11 +153,12 @@ describe('Rest Client · the parameters of {{$oidcAccessToken}}', () => {
     }
   });
 
-  it('P-118 · a list of scopes and the audience after it both reach the provider, with the parameters written in another order', async function () {
+  it('P-118 · a list of scopes separated by commas reaches the provider whole, and the audience after it too', async function () {
     this.timeout(60000);
     await setting('oidcScopes', undefined);
 
-    const response = await send('new audience:api://p118 scopes:openid,profile,email clientId:p118-app', 'p118-list');
+    // In the order the old expression wanted: only the commas are new here.
+    const response = await send('new clientId:p118-app <endpoints> scopes:openid,profile,email audience:api://p118', 'p118-list');
 
     assert.deepStrictEqual(errors, []);
     assert.strictEqual(authorizeRequests.length, 1, 'the browser was opened once');
@@ -165,11 +168,25 @@ describe('Rest Client · the parameters of {{$oidcAccessToken}}', () => {
     assert.ok(response && /"authorization":\s*"Bearer p118-token"/.test(response), `the request carried the token: ${response?.slice(0, 300)}`);
   });
 
+  it('P-118 · the parameters are read in any order: none is dropped for coming before another', async function () {
+    this.timeout(60000);
+    await setting('oidcScopes', undefined);
+
+    const response = await send('audience:api://p118-order scopes:openid <endpoints> clientId:p118-app new', 'p118-order');
+
+    assert.deepStrictEqual(errors, []);
+    assert.strictEqual(authorizeRequests.length, 1, 'the browser was opened once');
+    assert.strictEqual(authorizeRequests[0].get('scope'), 'openid');
+    assert.strictEqual(authorizeRequests[0].get('resource'), 'api://p118-order');
+    assert.strictEqual(authorizeRequests[0].get('client_id'), 'p118-app');
+    assert.ok(response && /"authorization":\s*"Bearer p118-token"/.test(response), `the request carried the token: ${response?.slice(0, 300)}`);
+  });
+
   it('P-118 · the scopes of the setting are added to those of the variable, and alone they carry no empty scope before them', async function () {
     this.timeout(60000);
     await setting('oidcScopes', ['offline_access']);
 
-    await send('new clientId:p118-app scopes:openid', 'p118-added');
+    await send('new clientId:p118-app <endpoints> scopes:openid', 'p118-added');
     assert.strictEqual(authorizeRequests.length, 1, JSON.stringify(errors));
     assert.strictEqual(authorizeRequests[0].get('scope'), 'offline_access openid');
 
@@ -182,7 +199,7 @@ describe('Rest Client · the parameters of {{$oidcAccessToken}}', () => {
     this.timeout(60000);
     await setting('oidcScopes', undefined);
 
-    const response = await send('new clientId:p118-app scopes:openid profile audience:api://p118', 'p118-space');
+    const response = await send('new clientId:p118-app <endpoints> scopes:openid profile audience:api://p118', 'p118-space');
 
     assert.strictEqual(response, undefined, 'no response');
     assert.deepStrictEqual(authorizeRequests.length, 0, 'the browser was not opened');
