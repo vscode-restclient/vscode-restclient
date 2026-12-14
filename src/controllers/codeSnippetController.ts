@@ -1,3 +1,4 @@
+import { availableTargets, HTTPSnippet } from 'httpsnippet';
 import { EOL } from 'os';
 import { Clipboard, env, ExtensionContext, l10n, QuickInputButtons, window } from 'vscode';
 import { hasProtocol } from '../core/urls';
@@ -12,7 +13,10 @@ import { getCurrentTextDocument } from '../utils/workspaceUtility';
 import { CodeSnippetWebview } from '../views/codeSnippetWebview';
 
 const encodeUrl = require('encodeurl');
-const HTTPSnippet = require('httpsnippet');
+
+/** What the library takes: it fills in by itself the sizes and the HTTP version that our HAR does not carry. */
+type SnippetInput = ConstructorParameters<typeof HTTPSnippet>[0];
+type SnippetTarget = Parameters<HTTPSnippet['convert']>[0];
 
 type CodeSnippetClient = {
     key: string;
@@ -28,7 +32,7 @@ type CodeSnippetTarget = {
 };
 
 export class CodeSnippetController {
-    private readonly _availableTargets: CodeSnippetTarget[] = HTTPSnippet.availableTargets();
+    private readonly _availableTargets: CodeSnippetTarget[] = availableTargets();
     private readonly clipboard: Clipboard;
     private _webview: CodeSnippetWebview;
 
@@ -57,7 +61,7 @@ export class CodeSnippetController {
         const httpRequest = await RequestParserFactory.createRequestParser(text, settings).parseHttpRequest();
 
         const harHttpRequest = this.convertToHARHttpRequest(httpRequest);
-        const snippet = new HTTPSnippet(harHttpRequest);
+        const snippet = new HTTPSnippet(harHttpRequest as unknown as SnippetInput);
 
         let target: Pick<CodeSnippetTarget, 'key' | 'title'> | undefined = undefined;
 
@@ -76,7 +80,7 @@ export class CodeSnippetController {
             quickPick.items = targetQuickPickItems;
             target = undefined;
         });
-        quickPick.onDidAccept(() => {
+        quickPick.onDidAccept(async () => {
             const selectedItem = quickPick.selectedItems[0];
             if (quickPick.step === 1) {
                 quickPick.value = '';
@@ -93,14 +97,15 @@ export class CodeSnippetController {
             } else if (quickPick.step === 2) {
                 const { key: ck, title: ct } = selectedItem as any as CodeSnippetClient;
                 const { key: tk, title: tt } = target!;
-                const result = snippet.convert(tk, ck);
 
                 quickPick.hide();
                 try {
-                    this._webview.render(result, `${tt}-${ct}`, tk);
+                    // Inside the `try`: a target can fail on a request it has no way to write.
+                    const result = CodeSnippetController.asText(snippet.convert(tk as SnippetTarget, ck, {}));
+                    await this._webview.render(result, `${tt}-${ct}`, tk);
                 } catch (reason) {
                     Logger.error('Unable to preview generated code snippet:', reason);
-                    window.showErrorMessage(reason);
+                    window.showErrorMessage(l10n.t('The code snippet could not be generated: {0}', reason instanceof Error ? reason.message : String(reason)));
                 }
             }
         });
@@ -133,11 +138,11 @@ export class CodeSnippetController {
             // Add protocol for url that doesn't specify protocol to pass the HTTPSnippet validation #328
             harHttpRequest.url = `http://${originalUrl}`;
         }
-        const snippet = new HTTPSnippet(harHttpRequest);
+        const snippet = new HTTPSnippet(harHttpRequest as unknown as SnippetInput);
         if (addPrefix) {
             snippet.requests[0].fullUrl = originalUrl;
         }
-        const result = snippet.convert('shell', 'curl', process.platform === 'win32' ? { indent: false } : {});
+        const result = CodeSnippetController.asText(snippet.convert('shell', 'curl', process.platform === 'win32' ? { indent: false } : {}));
         await this.clipboard.writeText(result);
     }
 
@@ -186,6 +191,14 @@ export class CodeSnippetController {
 
     public dispose() {
         this._webview.dispose();
+    }
+
+    /** One request in, one text out: the library also answers `false` (unknown language) or a list (several requests, or none). */
+    private static asText(converted: string | false | string[]): string {
+        if (typeof converted !== 'string') {
+            throw new Error(l10n.t('this request cannot be written as code'));
+        }
+        return converted;
     }
 
     private static normalizeAuthHeader(authHeader: string) {
