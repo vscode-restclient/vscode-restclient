@@ -86,6 +86,17 @@ CI runs all of that on Ubuntu, Windows and macOS with Node 22. macOS runners
 are scarce: a job that shows *cancelled after 15 minutes* without starting
 just needs a re-run.
 
+One more job, *minimum VS Code*, runs the integration suite on the version
+`engines.vscode` declares, read from `package.json`. That VS Code carries an
+older Node, and three things are not there: the WebSocket of Node 22
+(`WEBSOCKET` requests, from VS Code 1.101), the language model tools API, and
+`localhost` reaching a server that listens only on IPv6 (from VS Code 1.90).
+The tests of those skip themselves on what the runtime has, never on a version
+number. On the latest VS Code nothing is skipped, and the suite enforces it:
+without `RC_VSCODE_VERSION` a skipped test fails the run. A test that fails only in
+that job has found something the declared minimum cannot do: either it is
+fixed, or the test says what is missing and skips, or `engines.vscode` goes up.
+
 **Before opening a PR**, run the exact sequence CI runs, from clean:
 
 ```sh

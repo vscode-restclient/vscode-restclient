@@ -162,7 +162,14 @@ describe('Rest Client · streaming', () => {
     assert.ok(t.includes('data: {"delta":"Hola"}') && t.includes('data: {"delta":" mundo"}'), 'the three events arrive whole');
   });
 
-  it('P-43 · WEBSOCKET: the server greets, echoes two messages, status 101', async () => {
+  it('P-43 · WEBSOCKET: the server greets, echoes two messages, status 101', async function () {
+    // #126: `WEBSOCKET` uses the WebSocket of Node 22, and the VS Code that
+    // `engines.vscode` declares carries an older Node. There the request cannot
+    // work; what it does instead is the test below.
+    if (!(globalThis as { WebSocket?: unknown }).WebSocket) {
+      this.skip();
+      return;
+    }
     const file = write('socket.http', j(
       '# @timeout 800',
       `WEBSOCKET ws://[::1]:${PORT}/socket`,
@@ -178,6 +185,42 @@ describe('Rest Client · streaming', () => {
     assert.ok(t.includes('<< hola ana'), 'the server greeting carries the header that was sent');
     assert.ok(t.includes('>> {"a":1}') && t.includes('<< eco: {"a":1}'), 'the first message and its echo');
     assert.ok(t.includes('-- closed after 800 ms'), 'it closes when @timeout is up: ' + t.slice(-80));
+  });
+
+  // #126: on a VS Code whose Node is older than 22 there is no WebSocket. The
+  // tests share the process of the extension, so taking the global away puts
+  // any version in that situation, and the test runs on all of them.
+  it('P-126 · WEBSOCKET where the runtime has no WebSocket: the request is refused, and the error says what it needs', async () => {
+    const holder = globalThis as { WebSocket?: unknown };
+    const had = Object.prototype.hasOwnProperty.call(holder, 'WebSocket');
+    const descriptor = Object.getOwnPropertyDescriptor(holder, 'WebSocket');
+    const errors: string[] = [];
+    const original = vscode.window.showErrorMessage;
+    (vscode.window as { showErrorMessage: unknown }).showErrorMessage = (message: string, ...rest: unknown[]) => {
+      errors.push(message);
+      return (original as (...all: unknown[]) => unknown).call(vscode.window, message, ...rest);
+    };
+    const file = write('socket-none.http', j(`WEBSOCKET ws://[::1]:${PORT}/socket`, 'X-Test: p126', '', 'hola', ''));
+    const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(file));
+    await vscode.window.showTextDocument(doc, { preview: false });
+    try {
+      // Away only while the request runs: the rest of VS Code shares the global.
+      if (had) {
+        delete holder.WebSocket;
+      }
+      assert.strictEqual(holder.WebSocket, undefined, 'the test could not take the WebSocket global away');
+      await vscode.commands.executeCommand('rest-client.request');
+      for (let i = 0; i < 40 && errors.length === 0; i++) {
+        await esperar(100);
+      }
+      assert.strictEqual(errors.length, 1, JSON.stringify(errors));
+      assert.ok(errors[0].includes('WebSocket needs Node 22 or newer'), errors[0]);
+    } finally {
+      if (had && descriptor) {
+        Object.defineProperty(holder, 'WebSocket', descriptor);
+      }
+      (vscode.window as { showErrorMessage: unknown }).showErrorMessage = original;
+    }
   });
 });
 

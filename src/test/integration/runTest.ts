@@ -42,12 +42,19 @@ async function main(): Promise<void> {
   fs.mkdirSync(home, { recursive: true });
   fs.writeFileSync(path.join(home, 'environment.json'), JSON.stringify({ name: 'Inherited env', label: 'Inherited env' }));
 
+  // On Linux the secrets of VS Code go to the keyring of the desktop, and a CI
+  // machine has none. A recent VS Code then keeps them in memory by itself; the
+  // one of `engines.vscode` fails instead ("Encryption is not available"), and
+  // with it every test that stores a `{{$secret}}`. This asks for the store
+  // that needs no keyring, on any version.
+  const keyring = process.platform === 'linux' ? ['--password-store=basic'] : [];
+
   try {
     await runTests({
       version,
       extensionDevelopmentPath: root,
       extensionTestsPath: path.resolve(__dirname, './suite/index'),
-      launchArgs: [tmp, `--user-data-dir=${userData}`, '--disable-extensions'],
+      launchArgs: [tmp, `--user-data-dir=${userData}`, '--disable-extensions', ...keyring],
       // The extension's own state (selected environment, history, cookies)
       // goes to a folder of the run, never to the real ~/.rest-client.
       extensionTestsEnv: { RC_TEST_PORT: port, RC_TEST_ONLY: process.env.RC_TEST_ONLY ?? '', RC_TEST_USER_DATA: userData, VSC_REST_CLIENT_HOME: home },
