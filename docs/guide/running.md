@@ -20,6 +20,12 @@ When you issue a request, a waiting spin icon will appear in the status bar unti
 
 If you need to quickly obtain the curl format of an HTTP request and save it to your clipboard, you can use a handy shortcut. Simply hit `F1` and select/type `Rest Client: Copy Request As cURL`. Alternatively, you can right-click in the editor and select `Copy Request As cURL.`
 
+The command is written for a POSIX shell (`bash`, `zsh`, Git Bash on Windows) and sends what *Send Request* sends: the body as it is, with its line breaks, a file given with `<` as `--data-binary @file`, and the credentials of `Basic` encoded. A JSON document is copied in one line. Three things to know:
+
+- **`Digest`, `AWS` and `COGNITO` credentials** are signed for each request when it is sent. In the command their header is as you wrote it, which the server will not take.
+- **What is not text** can only be copied when it is the whole body. A multipart with an image in it gives an error.
+- **On Windows**, curl takes what is written in a command in the code page of the system, so in a body that is not JSON a character such as `ñ` does not arrive in UTF-8. Put that body in a file.
+
 ## Cancel Request
 
 If you want to cancel a processing request, click the waiting spin icon or use shortcut `Ctrl+Alt+K`(`Cmd+Alt+K` for macOS), or press `F1` and then select/type `Rest Client: Cancel Request`.
