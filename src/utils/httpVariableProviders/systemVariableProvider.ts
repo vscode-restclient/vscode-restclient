@@ -3,8 +3,9 @@ import utc from 'dayjs/plugin/utc';
 import * as dotenv from 'dotenv';
 import * as fs from 'fs-extra';
 import * as path from 'path';
-import { Clipboard, env, TextDocument } from 'vscode';
+import { Clipboard, env, l10n, TextDocument } from 'vscode';
 import * as Constants from '../../common/constants';
+import { OIDC_PARAMETERS, readOidcVariable } from '../../core/oidcVariable';
 import { EnvironmentController } from '../../controllers/environmentController';
 import { ResolveErrorMessage, ResolveWarningMessage } from '../../models/httpVariableResolveResult';
 import { VariableType } from '../../models/variableType';
@@ -37,7 +38,6 @@ export class SystemVariableProvider implements HttpVariableProvider {
     private readonly secretRegex: RegExp = new RegExp(`\\${Constants.SecretVariableName}\\s+([\\w.-]+)`);
     private readonly randomIntegerJetBrainsRegex: RegExp = /\$random\.integer\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)/;
 
-    private readonly oidcRegex: RegExp = new RegExp(`\\s*(\\${Constants.OidcVariableName})(?:\\s+(${Constants.OIdcForceNewOption}))?(?:\\s*clientId:([\\w|.|:|/|_|-]+))?(?:\\s*issuer:([\\w|.|:|/]+))?(?:\\s*callbackDomain:([\\w|.|:|/|_|-]+))?(?:\\s*callbackPort:([\\w|_]+))?(?:\\s*authorizeEndpoint:([\\w|.|:|/|_|-]+))?(?:\\s*tokenEndpoint:([\\w|.|:|/|_|-]+))?(?:\\s*scopes:([\\w|.|:|/|_|-]+))?(?:\\s*audience:([\\w|.|:|/|_|-]+))?`);
 
     private readonly innerSettingsEnvironmentVariableProvider: EnvironmentVariableProvider =  EnvironmentVariableProvider.Instance;
     private static _instance: SystemVariableProvider;
@@ -74,7 +74,7 @@ export class SystemVariableProvider implements HttpVariableProvider {
 
     /** `$random.integer(1,9)` has no space: the name is whatever comes before the parenthesis. */
     private static nameOf(name: string): string {
-        return name.split(' ').filter(Boolean)[0].replace(/\(.*$/, '');
+        return name.split(/\s+/).filter(Boolean)[0].replace(/\(.*$/, '');
     }
 
     public async get(name: string, document: TextDocument, context: HttpVariableContext): Promise<HttpVariable> {
@@ -282,13 +282,39 @@ export class SystemVariableProvider implements HttpVariableProvider {
 
     private registerOidcTokenVariable() {
         this.resolveFuncs.set(Constants.OidcVariableName, async (name, _document, _context) => {
-            const matchVar = this.oidcRegex.exec(name) ?? [];
-            const [_, _1, forceNew, clientId, _3, callbackDomain, callbackPort, authorizeEndpoint, tokenEndpoint,  scopes, audience] = matchVar;
+            // #118: what is written wrong stops here, before any sign-in. A
+            // token asked for with half of what was written is not the token
+            // that was meant, and nothing would say so.
+            const problem = SystemVariableProvider.oidcProblem(name);
+            if (problem) {
+                return { warning: problem };
+            }
+            const { forceNew, values } = readOidcVariable(name);
+            const callbackPort = values.callbackPort !== undefined ? parseInt(values.callbackPort, 10) : CALLBACK_PORT;
 
-            const access_token = await OidcClient.getAccessToken(forceNew ? true : false, clientId, callbackDomain, parseInt(callbackPort ?? CALLBACK_PORT), authorizeEndpoint, tokenEndpoint, scopes, audience);
+            // `issuer:` is read and not used: the two endpoints say where to go.
+            const access_token = await OidcClient.getAccessToken(forceNew, values.clientId!, values.callbackDomain!, callbackPort, values.authorizeEndpoint!, values.tokenEndpoint!, values.scopes!, values.audience!);
             await this.clipboard.writeText(access_token ?? "");
             return { value: access_token ?? "" };
         });
+    }
+
+    /**
+     * Why this `$oidcAccessToken …` cannot be resolved as written, or
+     * `undefined` when it can. It reads the text and nothing else: no sign-in.
+     */
+    public static oidcProblem(name: string): string | undefined {
+        const { notUnderstood, missing } = readOidcVariable(name);
+        if (notUnderstood.length > 0) {
+            return l10n.t(
+                'it does not understand {0}: after the name it takes "new" and name:value pairs separated by spaces ({1}), each one once, with the scopes separated by commas',
+                notUnderstood.map(word => `"${word}"`).join(', '),
+                OIDC_PARAMETERS.join(', '));
+        }
+        if (missing.length > 0) {
+            return l10n.t('it needs {0}', missing.map(parameter => `${parameter}:`).join(', '));
+        }
+        return undefined;
     }
 
     private registerAadV2TokenVariable() {

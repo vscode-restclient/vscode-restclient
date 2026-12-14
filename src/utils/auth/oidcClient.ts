@@ -462,7 +462,8 @@ export class OidcClient {
 
     const searchParams = new URLSearchParams(params as [string, string][]);
 
-    const uri = Uri.parse(`${this.authorizeEndpoint}?${searchParams.toString()}`);
+    // An endpoint may come with a query of its own (a tenant, a policy): ours is added to it.
+    const uri = Uri.parse(`${this.authorizeEndpoint}${this.authorizeEndpoint.includes('?') ? '&' : '?'}${searchParams.toString()}`);
 
     remoteOutput.appendLine(`Login URI: ${uri.toString(true)}`);
 
@@ -576,7 +577,9 @@ export class OidcClient {
   private getScopes(scopes: string[] = []): string[] {
     const settings = SystemSettings.Instance as IRestClientSettings;
 
-    const modifiedScopes = [...(settings.oidcScopes ?? []), ...scopes];
+    // Without `scopes:` in the variable the list arrives as one empty text,
+    // which is no scope: it used to put a space before those of the setting.
+    const modifiedScopes = [...(settings.oidcScopes ?? []), ...scopes].filter(scope => scope !== '');
     return Array.from(new Set(modifiedScopes.sort()));
   }
 }
