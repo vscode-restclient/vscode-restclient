@@ -45,7 +45,8 @@ export class RequestController {
     private _webview: HttpResponseWebview;
     private _textDocumentView: HttpResponseTextDocumentView;
     private _lastRequestSettingTuple: [HttpRequest, IRestClientSettings, AfterResponse];
-    private _lastPendingRequest?: HttpRequest;
+    /** The requests on their way, oldest first: Cancel Request cancels the last one that is still going. */
+    private readonly _pendingRequests: HttpRequest[] = [];
 
     public constructor(context: ExtensionContext) {
         this._requestStatusEntry = new RequestStatusEntry();
@@ -229,7 +230,7 @@ export class RequestController {
     }
 
     public async cancel() {
-        this._lastPendingRequest?.cancel();
+        this._pendingRequests[this._pendingRequests.length - 1]?.cancel();
 
         this._requestStatusEntry.update({ state: RequestState.Cancelled });
     }
@@ -247,11 +248,15 @@ export class RequestController {
         // a rerun keeps the document of the first run.
         httpRequest.documentUri ??= document?.uri.toString();
         rememberDocument(httpRequest.documentUri);
+        // Rerun Last Request sends the same object again: once cancelled, it stayed so,
+        // and its response was thrown away (#130).
+        httpRequest.isCancelled = false;
+
         // clear status bar
         this._requestStatusEntry.update({ state: RequestState.Pending });
 
         // set last request and last pending request
-        this._lastPendingRequest = httpRequest;
+        this._pendingRequests.push(httpRequest);
         this._lastRequestSettingTuple = [httpRequest, settings, after];
 
         // A text/event-stream is painted as it arrives: the panel opens with
@@ -269,7 +274,7 @@ export class RequestController {
                     streaming = true;
                     this._webview.startStreaming(httpRequest, meta, this.resolvePreviewColumn(settings, document));
                 }
-                this._webview.appendChunk(chunk.toString('utf8'));
+                this._webview.appendChunk(httpRequest, chunk.toString('utf8'));
             } catch (e) {
                 Logger.error('Streaming panel failed:', e);
                 console.error('[rest-client] streaming panel failed:', e);
@@ -282,6 +287,10 @@ export class RequestController {
 
             // check cancel
             if (httpRequest.isCancelled) {
+                if (streaming) {
+                    // Cancelled as the last event arrived: the panel says so all the same.
+                    this._webview.finishStreaming(httpRequest, l10n.t('cancelled; the events above were received before'), 'cancelled');
+                }
                 return undefined;
             }
 
@@ -300,7 +309,7 @@ export class RequestController {
                 if (settings.previewResponseInUntitledDocument) {
                     await this._textDocumentView.render(response, previewColumn);
                 } else {
-                    await this._webview.render(response, previewColumn);
+                    await this._webview.render(response, previewColumn, httpRequest);
                 }
             } catch (reason) {
                 Logger.error('Unable to preview response:', reason);
@@ -317,7 +326,7 @@ export class RequestController {
                 if (streaming) {
                     // Cancelling is the normal way to end a stream that never
                     // finishes: what was received stays in the panel.
-                    this._webview.finishStreaming(l10n.t('cancelled; the events above were received before'));
+                    this._webview.finishStreaming(httpRequest, l10n.t('cancelled; the events above were received before'), 'cancelled');
                 }
                 return;
             }
@@ -331,14 +340,20 @@ export class RequestController {
             } else if (error.code === 'ENETUNREACH') {
                 error.message = `You don't seem to be connected to a network. Details: ${error}`;
             }
+            if (streaming) {
+                // A stream broken midway: what arrived stays, and the panel says it failed (#130).
+                this._webview.finishStreaming(httpRequest, l10n.t('failed: {0}; the events above were received before', error?.message || String(error)), 'failed');
+            }
             this._requestStatusEntry.update({ state: RequestState.Error });
             Logger.error('Failed to send request:', error);
             console.error('[rest-client] failed to send request:', error);
             window.showErrorMessage(error.message);
             return undefined;
         } finally {
-            if (this._lastPendingRequest === httpRequest) {
-                this._lastPendingRequest = undefined;
+            // Not only the last: a stream sent before another request could no longer be cancelled once that one ended.
+            const index = this._pendingRequests.lastIndexOf(httpRequest);
+            if (index >= 0) {
+                this._pendingRequests.splice(index, 1);
             }
         }
     }

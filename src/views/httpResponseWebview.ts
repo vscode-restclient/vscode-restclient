@@ -76,9 +76,18 @@ export class HttpResponseWebview extends BaseWebview {
         this.context.subscriptions.push(registerCommandSafely('rest-client.save-response-body', this.saveBody, this));
     }
 
-    public async render(response: HttpResponse, column: ViewColumn) {
-        const panel = this.getPanel(column, this.getTitle(response));
-        this.streamingPanel = undefined;
+    /** `of`: the request sent, when it may be one that streamed (`response.request` is a copy made on sending). */
+    public async render(response: HttpResponse, column: ViewColumn, of?: HttpRequest) {
+        // The whole response of a stream goes in the panel that painted it, also with
+        // `showResponseInDifferentTab`: otherwise that one stayed open, "streaming…" (#130).
+        // Only the response of the stream itself: another request sent meanwhile goes where it always went.
+        const ofTheStream = this.streamingPanel !== undefined && of === this.streamingRequest;
+        const panel = ofTheStream ? this.streamingPanel! : this.getPanel(column, this.getTitle(response));
+        panel.title = this.getTitle(response);
+        if (ofTheStream || panel === this.streamingPanel) {
+            this.streamingPanel = undefined;
+            this.streamingRequest = undefined;
+        }
 
         panel.webview.html = this.getHtmlForWebview(panel, response);
 
@@ -93,11 +102,16 @@ export class HttpResponseWebview extends BaseWebview {
     }
 
     private streamingPanel: WebviewPanel | undefined;
+    /** The request whose stream `streamingPanel` paints: only it may write there, end it or take it. */
+    private streamingRequest: HttpRequest | undefined;
+    /** The beginning of the title of the streaming panel, for the title it keeps when the stream ends without a response. */
+    private streamingTitle = '';
 
     /** Opens (or reuses) the panel with the status line and the headers; the body arrives in chunks. */
     public startStreaming(request: HttpRequest, meta: ResponseMeta, column: ViewColumn) {
         const prefix = (this.settings.requestNameAsResponseTabTitle && request.name) || 'Response';
         const panel = this.getPanel(column, `${prefix} (streaming…)`);
+        this.streamingTitle = prefix;
         const header = hljs.highlight('http', `HTTP/${meta.version} ${meta.status} ${meta.message}\n${formatHeaders(meta.headers)}`).value;
         const nonce = new Date().getTime() + '' + new Date().getMilliseconds();
         panel.webview.html = `
@@ -117,6 +131,7 @@ export class HttpResponseWebview extends BaseWebview {
     </body>`;
         panel.reveal(column, !this.settings.previewResponsePanelTakeFocus);
         this.streamingPanel = panel;
+        this.streamingRequest = request;
         this.activePanel = panel;
         // The panel may be one that held another response. What it shows now is
         // the stream: the commands of the panel (Copy, Save, HTML Preview) must
@@ -130,13 +145,26 @@ export class HttpResponseWebview extends BaseWebview {
     // JavaScript outside the TypeScript program: nothing type-checks it. They
     // are spelled out rather than written as shorthand so that renaming a
     // variable here cannot silently rename a message key there.
-    public appendChunk(text: string) {
-        this.streamingPanel?.webview.postMessage({ command: 'chunk', text: text });
+    public appendChunk(request: HttpRequest, text: string) {
+        if (request === this.streamingRequest) {
+            this.streamingPanel?.webview.postMessage({ command: 'chunk', text: text });
+        }
     }
 
-    public finishStreaming(note: string) {
-        this.streamingPanel?.webview.postMessage({ command: 'end', note: note });
+    /**
+     * A stream that ended without a whole response: cancelled, or broken. What
+     * arrived stays, with the note under it, and the title says how it ended
+     * instead of "streaming…" (#130).
+     */
+    public finishStreaming(request: HttpRequest, note: string, ending: 'cancelled' | 'failed') {
+        const panel = this.streamingPanel;
+        if (!panel || request !== this.streamingRequest) {
+            return;
+        }
         this.streamingPanel = undefined;
+        this.streamingRequest = undefined;
+        panel.title = `${this.streamingTitle} (${ending})`;
+        panel.webview.postMessage({ command: 'end', note: note });
     }
 
     private getPanel(column: ViewColumn, title: string): WebviewPanel {
@@ -153,6 +181,12 @@ export class HttpResponseWebview extends BaseWebview {
                 });
 
             panel.onDidDispose(() => {
+                // Closed in the middle of a stream: nothing is painted on it any more,
+                // and ending the stream later has nothing to post to (#130).
+                if (panel === this.streamingPanel) {
+                    this.streamingPanel = undefined;
+                    this.streamingRequest = undefined;
+                }
                 if (panel === this.activePanel) {
                     this.setPreviewActiveContext(false);
                     this.activePanel = undefined;

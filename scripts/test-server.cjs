@@ -40,6 +40,21 @@ const s = http.createServer((q, r) => {
       return json(r, ok ? 200 : 401, { total: ok ? 3 : 0, authorization: q.headers.authorization || null });
     }
     if (u === '/not-found') { return json(r, 404, { error: 'no existe' }); }
+    if (u.startsWith('/sse-forever')) {
+      // A stream that does not end by itself: only Cancel Request ends it.
+      r.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
+      r.write('data: first\n\n');
+      const beat = setInterval(() => r.write(': latido\n\n'), 200);
+      r.on('close', () => clearInterval(beat));
+      return;
+    }
+    if (u.startsWith('/sse-broken')) {
+      // One event, and the connection is cut, as a network that fails midway.
+      r.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
+      r.write('data: first\n\n');
+      setTimeout(() => r.socket.destroy(), 1500);
+      return;
+    }
     if (u.startsWith('/sse')) {
       // Three spaced-out events: the panel has to paint them as they arrive.
       r.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-path': u });
