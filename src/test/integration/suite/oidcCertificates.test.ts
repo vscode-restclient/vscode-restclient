@@ -149,14 +149,14 @@ describe('Rest Client · the certificate of the OIDC callback server', () => {
    * ended in, if it did. `certificates` are those the test put in the setting.
    */
   /** `port`: the one the callback is told, a free one when not given. `browser`: false for a browser that never comes back. */
-  async function signIn(callbackDomain: string | undefined, mark: string, certificates: { pem: string }[], options: { port?: number; browser?: boolean; clientId?: string } = {}) {
+  async function signIn(callbackDomain: string | undefined, mark: string, certificates: { pem: string }[], options: { port?: number; browser?: boolean; clientId?: string; renew?: boolean } = {}) {
     trusted = certificates.map((c) => c.pem);
     const port = options.port ?? await freePort();
     browserComesBack = options.browser ?? true;
     browserOpened = 0;
     const base = `http://${LOOPBACK}:${providerPort}`;
     const domain = callbackDomain ? ` callbackDomain:${callbackDomain}` : '';
-    const token = `{{$oidcAccessToken new clientId:${options.clientId ?? 'p114'}${domain} callbackPort:${port} authorizeEndpoint:${base}/authorize tokenEndpoint:${base}/token}}`;
+    const token = `{{$oidcAccessToken ${options.renew === false ? '' : 'new '}clientId:${options.clientId ?? 'p114'}${domain} callbackPort:${port} authorizeEndpoint:${base}/authorize tokenEndpoint:${base}/token}}`;
     const doc = await vscode.workspace.openTextDocument({ language: 'http', content: `GET ${base}/api/${mark}${BR}Authorization: Bearer ${token}${BR}` });
     await vscode.window.showTextDocument(doc, { preview: false });
     visited = undefined;
@@ -195,6 +195,17 @@ describe('Rest Client · the certificate of the OIDC callback server', () => {
         r.setHeader('content-type', 'application/json');
         if (q.url === '/token') {
           tokenRequests.push(new URLSearchParams(body));
+          const form = new URLSearchParams(body);
+          // #120: refreshing. A good refresh token gives a new token, and no new refresh token, as providers that do not rotate it.
+          if (form.get('grant_type') === 'refresh_token') {
+            r.statusCode = form.get('refresh_token') === 'p120-good' ? 200 : 400;
+            return r.end(JSON.stringify(r.statusCode === 200 ? { access_token: 'p120-refreshed' } : { error: 'invalid_grant' }));
+          }
+          // A token already expired, with a refresh token that works or one that does not.
+          if (form.get('client_id')?.startsWith('p120-refresh')) {
+            const expired = ['{"alg":"HS256"}', '{"exp":1}'].map(part => Buffer.from(part).toString('base64url')).join('.') + '.c2ln';
+            return r.end(JSON.stringify({ access_token: expired, refresh_token: form.get('client_id') === 'p120-refresh' ? 'p120-good' : 'p120-bad' }));
+          }
           // #120: a provider that gives no token, for this client only.
           if (new URLSearchParams(body).get('client_id') === 'p120-no-token') {
             r.statusCode = 400;
@@ -349,6 +360,47 @@ describe('Rest Client · the certificate of the OIDC callback server', () => {
     } finally {
       delete process.env.RC_TEST_OIDC_WAIT_MS;
     }
+  });
+
+  it('P-120 · a second sign-in while one waits takes its place, instead of finding the port taken by the extension', async function () {
+    this.timeout(60000);
+    await setting('oidcCertificates', undefined);
+    const port = await freePort();
+    const first = signIn(undefined, 'p120-first', [], { port, browser: false });
+    for (let i = 0; i < 100 && browserOpened === 0; i++) {
+      await wait(50);
+    }
+    assert.strictEqual(browserOpened, 1, 'the first sign-in opened the browser');
+    const firstEnded = first.then(r => r.failure);
+    // The second one, on the same port, and this time the browser comes back.
+    const second = await signIn(undefined, 'p120-second', [], { port });
+    assert.strictEqual(second.failure, undefined, `the second ended in an error: ${second.failure?.message}`);
+    assert.ok(second.response && /"authorization":\s*"Bearer p114-token"/.test(second.response), second.response?.slice(0, 200));
+    const failure = await firstEnded;
+    assert.ok(failure && failure.message.includes('A newer sign-in took the place of this one.'), failure?.message);
+  });
+
+  it('P-120 · an expired token is refreshed without a new sign-in, by a provider that sends no new refresh token', async function () {
+    this.timeout(60000);
+    await setting('oidcCertificates', undefined);
+    const port = await freePort();
+    const signedIn = await signIn(undefined, 'p120-refresh-1', [], { port, clientId: 'p120-refresh' });
+    assert.strictEqual(signedIn.failure, undefined, signedIn.failure?.message);
+    const refreshed = await signIn(undefined, 'p120-refresh-2', [], { port, clientId: 'p120-refresh', renew: false });
+    assert.strictEqual(refreshed.failure, undefined, refreshed.failure?.message);
+    assert.strictEqual(browserOpened, 0, 'no sign-in: the token was refreshed');
+    assert.ok(refreshed.response && /"authorization":\s*"Bearer p120-refreshed"/.test(refreshed.response), refreshed.response?.slice(0, 200));
+  });
+
+  it('P-120 · an expired token whose refresh fails: the user signs in again, instead of every request failing', async function () {
+    this.timeout(60000);
+    await setting('oidcCertificates', undefined);
+    const port = await freePort();
+    const signedIn = await signIn(undefined, 'p120-refresh-bad-1', [], { port, clientId: 'p120-refresh-bad' });
+    assert.strictEqual(signedIn.failure, undefined, signedIn.failure?.message);
+    const again = await signIn(undefined, 'p120-refresh-bad-2', [], { port, clientId: 'p120-refresh-bad', renew: false });
+    assert.strictEqual(again.failure, undefined, again.failure?.message);
+    assert.strictEqual(browserOpened, 1, 'a new sign-in in the browser');
   });
 
   it('P-120 · a provider that gives no token: the request is not sent with an empty Bearer, and the error says what the provider answered', async function () {

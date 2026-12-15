@@ -37,15 +37,21 @@ type ServerAuthorizationCodeResponse = {
   accountId?: string;
 };
 
+/** The sign-in waiting on each port: a new one on the same port takes its place. */
+const waitingOnPort = new Map<number, CodeLoopbackClient>();
+
 export class CodeLoopbackClient {
-  port: number = 0; // default port, which will be set to a random available port
+  /** The port the provider sends the callback to. */
+  port: number;
   private server!: http.Server | https.Server;
+  /** Ends the wait of this sign-in, with why. */
+  private abandon: ((error: Error) => void) | undefined;
   /** Where the certificate of this server is, by its `callbackDomain`; nothing when no entry is for it. */
   private certificatePaths: HostCertificateSettings | undefined;
   /** The keys of the setting written with a port: none of them can be for this server. */
   private keysWithPort: string[] = [];
 
-  private constructor(private callbackDomain: string, port: number = 0) {
+  private constructor(private callbackDomain: string, port: number) {
     this.port = port;
   }
 
@@ -77,10 +83,18 @@ export class CodeLoopbackClient {
       throw new Error('Loopback server already exists. Cannot create another.');
     }
 
+    // A sign-in still waiting on this port (the tab closed, a second Send) gives way
+    // to this one: otherwise the port is taken by the extension itself for minutes.
+    const before = waitingOnPort.get(this.port);
+    if (before) {
+      await before.giveWay();
+    }
+
     let settle!: { resolve: (value: ServerAuthorizationCodeResponse & { url: string }) => void; reject: (error: Error) => void };
     this.codeListener = new Promise((resolve, reject) => {
       settle = { resolve, reject };
     });
+    this.abandon = settle.reject;
     // Nobody waits for it until the browser is open: a rejection before that is not one nobody handles.
     this.codeListener.catch(() => undefined);
 
@@ -121,6 +135,16 @@ export class CodeLoopbackClient {
       server.once('listening', () => resolve());
       server.listen(this.port);
     });
+    waitingOnPort.set(this.port, this);
+  }
+
+  /** Ends the wait of this sign-in for a newer one on the same port, and frees the port. */
+  private async giveWay(): Promise<void> {
+    this.abandon?.(new Error(l10n.t('A newer sign-in took the place of this one.')));
+    await new Promise<void>(resolve => this.server ? this.server.close(() => resolve()) : resolve());
+    if (waitingOnPort.get(this.port) === this) {
+      waitingOnPort.delete(this.port);
+    }
   }
 
   /**
@@ -134,7 +158,9 @@ export class CodeLoopbackClient {
     }
     let timer: NodeJS.Timeout | undefined;
     const limit = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error(l10n.t('The sign-in was not completed in the browser within {0} seconds.', Math.round(ms / 1000)))), ms);
+      timer = setTimeout(() => reject(new Error(ms >= 60000
+        ? l10n.t('The sign-in was not completed in the browser within {0} minutes.', Math.round(ms / 60000))
+        : l10n.t('The sign-in was not completed in the browser within {0} seconds.', Math.round(ms / 1000)))), ms);
     });
     try {
       return await Promise.race([this.codeListener, limit]);
@@ -252,6 +278,9 @@ export class CodeLoopbackClient {
    * Close the loopback server
    */
   closeServer(): void {
+    if (waitingOnPort.get(this.port) === this) {
+      waitingOnPort.delete(this.port);
+    }
     if (!!this.server) {
       this.server.close();
     }
@@ -324,7 +353,8 @@ export const CALLBACK_PORT = 7777;
  * environment, which they share with the extension.
  */
 function signInWaitMs(): number {
-  return Number(process.env.RC_TEST_OIDC_WAIT_MS) || 5 * 60 * 1000;
+  const forTests = Number(process.env.RC_TEST_OIDC_WAIT_MS);
+  return forTests > 0 && forTests <= 5 * 60 * 1000 ? forTests : 5 * 60 * 1000;
 }
 
 export const remoteOutput = window.createOutputChannel('REST-OIDC');
@@ -405,11 +435,18 @@ export class OidcClient {
       const payloadJson = tryDecode(this._tokenInformation.access_token);
       if (payloadJson === null || payloadJson.exp && payloadJson.exp > Date.now() / 1000) {
         return this._tokenInformation.access_token;
-      } else {
-        return this.getAccessTokenByRefreshToken(this._tokenInformation.refresh_token, this.clientId).then((resp) => {
-          this._tokenInformation = resp;
-          return resp.access_token;
-        });
+      }
+      // Expired. Without a refresh token, or when refreshing fails, the user signs in again
+      // instead of every request failing until `new` is written.
+      const held = this._tokenInformation;
+      this._tokenInformation = undefined;
+      if (held.refresh_token) {
+        try {
+          this._tokenInformation = await this.getAccessTokenByRefreshToken(held.refresh_token, this.clientId);
+          return this._tokenInformation.access_token;
+        } catch (ex) {
+          remoteOutput.appendLine(`Error: refreshing the token failed, signing in again: ${ex instanceof Error ? ex.message : String(ex)}`);
+        }
       }
     }
 
@@ -470,7 +507,10 @@ export class OidcClient {
       loopbackClient = await CodeLoopbackClient.initialize(this.callbackDomain, this.callbackPort);
       // Listening before the browser is opened: a server that cannot start says so, and nobody signs in for nothing.
       await loopbackClient.listen();
-      await env.openExternal(uri);
+      if (!await env.openExternal(uri)) {
+        // Declined in the dialog VS Code shows for an address it does not trust: nothing will come back.
+        throw new Error(l10n.t('The browser was not opened for the sign-in.'));
+      }
       const callBackResp = await loopbackClient.waitForCode(signInWaitMs());
 
       let timer: NodeJS.Timeout | undefined;
@@ -506,15 +546,12 @@ export class OidcClient {
       body: postData
     });
 
-    if (response.status !== 200) {
-      const error = await response.json();
-      throw new Error(`Failed to retrieve access token: ${response.status} ${JSON.stringify(error)}`);
+    const json: { access_token?: string; refresh_token?: string } | undefined = await response.json().catch(() => undefined);
+    if (response.status !== 200 || !json?.access_token) {
+      throw new Error(`Failed to retrieve access token: ${response.status} ${JSON.stringify(json ?? null)}`);
     }
-
-    const { access_token, refresh_token } = await response.json();
-
-
-    return { access_token, refresh_token };
+    // A provider that does not rotate it sends none back: the one held still serves.
+    return { access_token: json.access_token, refresh_token: json.refresh_token || refreshToken };
   }
 
   /** The token the code is exchanged for. A provider that gives none is an error: the request would go with an empty `Bearer`. */
