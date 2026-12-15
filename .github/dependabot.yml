@@ -1,0 +1,16 @@
+# A pull request for each new version of an action the workflows or action.yml
+# use (#106): the actions this repository pinned were left on a runtime GitHub
+# had deprecated, and nobody was told. With directory "/" Dependabot reads
+# .github/workflows and the action.yml at the root, which is the Action users run.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    # The title of the pull request becomes the squash commit, so it is a
+    # conventional one. One that touches action.yml reaches the users of the
+    # Action: its title is worth rewriting by hand to a fix: or feat:, which
+    # release-please puts in the changelog.
+    commit-message:
+      prefix: ci

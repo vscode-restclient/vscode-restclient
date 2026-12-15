@@ -9,8 +9,9 @@ nav_order: 3
 
 In GitHub Actions:
 
+<!-- x-release-please-start-version -->
 ```yaml
-- uses: vscode-restclient/vscode-restclient@v2.4.0
+- uses: vscode-restclient/vscode-restclient@v3.0.1
   with:
     file: api/smoke.http
     env: staging
@@ -18,5 +19,8 @@ In GitHub Actions:
   env:
     RESTCLIENT_SECRET_API_KEY: ${{ secrets.API_KEY }}
 ```
+<!-- x-release-please-end -->
+
+On a self-hosted runner the Action needs version 2.327.1 or later of the runner, which runs the actions it uses on Node 24. GitHub's own runners have it.
 
 {% endraw %}

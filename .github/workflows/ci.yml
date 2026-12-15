@@ -18,15 +18,15 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
       # Downloading VS Code from Microsoft's CDN has taken CI down twice (a
       # timeout on Sep 4, a 30-minute hang on Sep 9): with the cache,
       # test-electron finds the install and never reaches the network.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: .vscode-test
           key: vscode-test-${{ runner.os }}-v1
@@ -58,7 +58,7 @@ jobs:
         run: npm run audit
       - name: Package
         run: npx --yes @vscode/vsce@4.0.0 package --no-dependencies -o rest-client.vsix
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: runner.os == 'Linux'
         with:
           name: vsix
@@ -75,8 +75,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -86,7 +86,7 @@ jobs:
           version=$(node -e 'const v = String(require("./package.json").engines.vscode).replace(/^[^0-9]*/, ""); if (!/^[0-9]+\.[0-9]+\.[0-9]+$/.test(v)) { console.error("engines.vscode gives no version to run: " + v); process.exit(1); } console.log(v);')
           echo "version=$version" >> "$GITHUB_OUTPUT"
       # Only the download: the user data of a run is not carried to the next.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: .vscode-test/vscode-*
           key: vscode-test-${{ runner.os }}-${{ steps.declared.outputs.version }}-v1
@@ -105,7 +105,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/jekyll-build-pages@v1
         with:
           source: ./docs

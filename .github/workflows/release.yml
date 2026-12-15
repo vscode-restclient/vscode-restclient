@@ -18,10 +18,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -51,13 +51,27 @@ jobs:
       # debe impedir que exista la release, que es de donde los baja la accion.
       - name: The standalone runner, for the GitHub action and for npx without npm
         run: cp dist/cli.js restclient.js
+      # release-please may have made the release of this tag already, with the
+      # changelog in it. action-gh-release 3 replaces the body of a release with
+      # the notes it generates, so they are generated only for a release that
+      # does not exist yet; one that does only gets its files.
+      - name: Does the release of this tag exist
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: GitHub release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             restclient-${{ github.ref_name }}.vsix
             restclient.js
-          generate_release_notes: true
+          generate_release_notes: ${{ steps.release.outputs.exists != 'true' }}
       - name: Marketplace (skipped if this version is already there)
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
