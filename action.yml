@@ -39,9 +39,13 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@v7
       with:
         node-version: 22
+        # Since setup-node 5 a repository whose package.json names npm as its
+        # packageManager gets an npm cache by default, which fails without a
+        # lock file. The runner installs nothing: no cache, in anybody's repository.
+        package-manager-cache: false
     - name: Run the .http file
       shell: bash
       env:

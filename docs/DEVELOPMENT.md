@@ -223,6 +223,7 @@ groups are:
 | read a header of a request or a response in a view, a controller, a provider or a model | `getHeader(headers, 'name')` or `contentType`, never `headers['Name']`: the spelling is whatever was sent. To set one, `hasHeader` or `removeHeader` first, for the same reason |
 | add a file the webview or the manifest loads | its path in the resources list, and make sure `.vscodeignore` lets it ship |
 | change the step that publishes to npm | the same step, word for word, in `release.yml` and in `release-please.yml`; it keeps a `npm publish` that takes no token file, has no `if:` or `continue-on-error:`, and has no `exit` at all, not even `exit 1` (to stop it, let a command fail or use `${VAR:?message}`) |
+| merge a Dependabot PR that bumps an action | read the release notes of the new major; if it touches `action.yml`, the Action users run, rewrite its title to a `fix:` or `feat:` so that the changelog says it |
 | add a user-facing string | `vscode.l10n.t()` in code with both `l10n/bundle*.json`; `%key%` in the manifest with both `package.nls*.json` |
 | touch `src/core/`, `src/cli/` or `httpClient.ts` | no `vscode` import; run `node scripts/track-vscode.mjs <file>` |
 | start a process in `test-cli.mjs` or `test-mcp.mjs` | `start` of `scripts/test-children.mjs`, not `spawn`: it must not be left running when the test fails |
