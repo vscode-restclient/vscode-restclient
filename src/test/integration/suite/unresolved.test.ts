@@ -94,8 +94,25 @@ describe('Rest Client · unresolved variables', () => {
       const t = await sendFile(['@p140who = ana', '', `POST ${BASE}/echo/p140-refused`, 'Content-Type: application/json', '', '<@ ./body.json'], 'p140-refused', 4);
       assert.strictEqual(t, undefined, `the request was sent:\n${(t ?? '').slice(0, 300)}`);
       assert.strictEqual(errors.length, 1, JSON.stringify(errors));
-      assert.ok(errors[0].startsWith('Not sent, unresolved: p140nobody (not defined) in ./body.json.'), errors[0]);
+      assert.ok(errors[0].startsWith('Not sent, unresolved in ./body.json: p140nobody (not defined). '), errors[0]);
+      assert.ok(errors[0].includes('write "<" instead of "<@"'), errors[0]);
       assert.ok(!errors[0].includes('p140who'), 'a variable that resolved is not named');
+    });
+
+    it('P-140 · the answer to a # @prompt and the id of a {{$guid}} are the same in the file as in the request', async function () {
+      this.timeout(60000);
+      fs.writeFileSync(path.join(folder, 'body.json'), '{"who":"{{p140asked}}","id":"{{p140id}}"}');
+      const input = vscode.window.showInputBox;
+      (vscode.window as { showInputBox: unknown }).showInputBox = async () => 'p140-answer';
+      try {
+        const sent = await sendFile(['@p140id = {{$guid}}', '', '# @prompt p140asked', `POST ${BASE}/echo/p140-prompt/{{p140id}}`, 'Content-Type: application/json', '', '<@ ./body.json'], 'p140-prompt', 20);
+        assert.ok(sent, `no response; ${JSON.stringify(errors)}`);
+        const id = /p140-prompt\/([0-9a-f-]{36})/.exec(sent!)?.[1];
+        assert.ok(id, sent!.slice(0, 300));
+        assert.ok(sent!.includes(`{\\"who\\":\\"p140-answer\\",\\"id\\":\\"${id}\\"}`), sent!.slice(0, 400));
+      } finally {
+        (vscode.window as { showInputBox: unknown }).showInputBox = input;
+      }
     });
 
     it('P-140 · with everything defined the file goes with its values, and with # @allow-unresolved as it is', async function () {

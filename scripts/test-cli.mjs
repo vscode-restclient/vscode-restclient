@@ -195,11 +195,18 @@ const r140 = await run([p140, '--json']);
 let d140 = null; try { d140 = JSON.parse(r140.output); } catch { /* below */ }
 ok('it is not sent: ERROR, exit code 1, and the file and the name in the error', r140.exitCode === 1 && d140?.steps?.[1]?.status === undefined
   && /p140\.json: unresolved variable: p140nobody/.test(d140?.steps?.[1]?.error ?? ''), d140?.steps?.[1]?.error ?? r140.output.slice(0, 200));
-ok('a file variable and the response of a request before it resolve in the file, as in the request', !(d140?.steps?.[1]?.error ?? '').includes('p140who') && !(d140?.steps?.[1]?.error ?? '').includes('login.'));
+ok('a file variable and the response of a request before it resolve in the file, as in the request', typeof d140?.steps?.[1]?.error === 'string' && !d140.steps[1].error.includes('p140who') && !d140.steps[1].error.includes('login.'));
+ok('and the error says how to send the file as it is', (d140?.steps?.[1]?.error ?? '').includes('"<" instead of "<@" sends the file as it is'));
 fs.writeFileSync(path.join(tmp, 'p140.json'), '{"who":"{{p140who}}","token":"{{login.response.body.$.token}}"}');
 const r140b = await run([p140, '--json']);
 let d140b = null; try { d140b = JSON.parse(r140b.output); } catch { /* below */ }
 ok('with everything defined it is sent, the values in place', r140b.exitCode === 0 && (d140b?.steps?.[1]?.body ?? '').includes('{\\"who\\":\\"ana\\",\\"token\\":\\"tok-123\\"}'), (d140b?.steps?.[1]?.body ?? r140b.output).slice(0, 200));
+fs.writeFileSync(path.join(tmp, 'p140-guid.json'), '{"id":"{{p140id}}"}');
+const p140guid = write('p140-guid.http', ['@p140id = {{$guid}}', '', `POST http://127.0.0.1:${serverPort}/echo/{{p140id}}`, '', '<@ ./p140-guid.json']);
+const r140g = await run([p140guid, '--json']);
+let d140g = null; try { d140g = JSON.parse(r140g.output); } catch { /* below */ }
+const g140 = JSON.parse(d140g?.steps?.[0]?.body ?? '{}');
+ok('@id = {{$guid}} is one id in the address and in the file', r140g.exitCode === 0 && /^\/echo\/[0-9a-f-]{36}$/.test(g140.path ?? '') && g140.received === `{"id":"${(g140.path ?? '').slice(6)}"}`, `${g140.path} ${g140.received}`);
 const p140allowed = write('p140-allowed.http', ['# @allow-unresolved', `POST http://127.0.0.1:${serverPort}/echo/p140`, '', '<@ ./p140.json']);
 const r140c = await run([p140allowed, '--json']);
 let d140c = null; try { d140c = JSON.parse(r140c.output); } catch { /* below */ }

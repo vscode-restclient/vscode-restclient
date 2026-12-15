@@ -1,7 +1,6 @@
 import * as assert from 'assert';
 import { Imported, variablesWithImports } from '../../core/imports';
-import { variableReferences } from '../../core/variables';
-import { allowsUnresolved, blockingUnresolved, fileVariableValue, fileVariableDescriptions, unresolvedSummary, unresolvedVariables } from '../../core/variables';
+import { variableReferences, allowsUnresolved, blockingUnresolved, fileVariableValue, fileVariableDescriptions, unresolvedSummary, unresolvedVariables } from '../../core/variables';
 
 const BR = String.fromCharCode(10);
 const j = (...l: string[]) => l.join(BR);

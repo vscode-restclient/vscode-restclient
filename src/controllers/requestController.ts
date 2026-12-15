@@ -93,7 +93,7 @@ export class RequestController {
         // parse http request
         let httpRequest: HttpRequest;
         try {
-            httpRequest = await RequestParserFactory.createRequestParser(text, settings).parseHttpRequest(name);
+            httpRequest = await RequestParserFactory.createRequestParser(text, settings, selectedRequest.resolvedVariables).parseHttpRequest(name);
         } catch (error) {
             if (!(error instanceof CurlCommandError)) {
                 throw error;
@@ -165,7 +165,7 @@ export class RequestController {
             throw new Error(refusal);
         }
         const settings: IRestClientSettings = new RestClientSettings(new RequestSettings(metadatas));
-        const httpRequest = await RequestParserFactory.createRequestParser(text, settings).parseHttpRequest(name);
+        const httpRequest = await RequestParserFactory.createRequestParser(text, settings, selectedRequest.resolvedVariables).parseHttpRequest(name);
         const inFiles = await this.unresolvedInFilesRefusal(httpRequest, metadatas, document);
         if (inFiles) {
             throw new Error(inFiles);
@@ -208,15 +208,13 @@ export class RequestController {
         if (request.unresolvedInFiles.length === 0 || metadatas.has(RequestMetadata.AllowUnresolved)) {
             return undefined;
         }
-        // Nothing will read the body that was being prepared.
-        (request.body as { destroy?: () => void } | undefined)?.destroy?.();
         const setTargets = setTargetsOf(document);
         const files = await Promise.all(request.unresolvedInFiles.map(async ({ file, names }) => {
             const reasons = await Promise.all(names.map(async name => `${name} (${await VariableProcessor.explain(name, document)
                 ?? (setTargets.has(name) ? l10n.t('taken by a "# @set" line: send that request first, with this environment selected') : l10n.t('not defined'))})`));
-            return l10n.t('{0} in {1}', reasons.join('; '), file);
+            return l10n.t('in {0}: {1}', file, reasons.join(', '));
         }));
-        return l10n.t('Not sent, unresolved: {0}. Fix it, or add "# @allow-unresolved" to the request to send the text as it is.', files.join('; '));
+        return l10n.t('Not sent, unresolved {0}. Fix it, write "<" instead of "<@" to send the file as it is, or add "# @allow-unresolved" to the request.', files.join('; '));
     }
 
     public async rerun() {

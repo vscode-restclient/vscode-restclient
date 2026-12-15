@@ -312,17 +312,22 @@ export async function execute(options: Options, output: (line: string) => void):
     // A file variable may hold another reference (`@token = {{login.response.body.$.token}}`):
     // the ones a text uses are expanded first, each once, as the editor does.
     // A value `# @set` took came from a server: it goes as it is, never expanded.
-    const resolveText = (written: string): string => {
+    // `known`: what the request already put in place, which a `<@ file` of its body
+    // takes as it is, so that `@id = {{$guid}}` is one id in both.
+    const resolveText = (written: string, known: Record<string, string> = {}): { text: string; expanded: Record<string, string> } => {
         const literal = new Set([...captured.keys()].filter(k => !Object.prototype.hasOwnProperty.call(fromText, k)));
-        const expanded = expandVariables(written, variables(), previous, options.secrets, literal);
-        return substitute(written, expanded, options.secrets, previous);
+        const expanded = { ...expandVariables(written, variables(), previous, options.secrets, literal), ...known };
+        return { text: substitute(written, expanded, options.secrets, previous), expanded };
     };
+    /** What the block being run was resolved with: its `send` comes right after its `resolve`. */
+    let expandedForBlock: Record<string, string> = {};
 
     const steps = await runSequence(blocks, {
         continueOnFailure: options.continueOnFailure,
         resolve: async (b: Block) => {
             const real = resolveRun(b, text, imported);
-            const resolved = resolveText(real.text);
+            const { text: resolved, expanded } = resolveText(real.text);
+            expandedForBlock = expanded;
             // What is still {{…}} now is a mistake, not a value: say which, do not send.
             const left = blockingUnresolved(resolved);
             if (left.length > 0) {
@@ -335,10 +340,10 @@ export async function execute(options: Options, output: (line: string) => void):
             // refused the same way (#140): it used to go out as `{{name}}`.
             const allowed = allowsUnresolved(b.text);
             const request = parseRequests(b.text, root, (content, file) => {
-                const resolved = resolveText(content);
+                const resolved = resolveText(content, expandedForBlock).text;
                 const left = allowed ? [] : variableReferences(resolved);
                 if (left.length > 0) {
-                    throw new Error(`${file}: ${unresolvedHint(left)}`);
+                    throw new Error(`${file}: ${unresolvedHint(left, true)}`);
                 }
                 return resolved;
             });
@@ -540,15 +545,18 @@ export function expandVariables(
 }
 
 /** Names the unresolved variables and what to do about each kind. */
-export function unresolvedHint(left: readonly string[]): string {
+export function unresolvedHint(left: readonly string[], inBodyFile = false): string {
     const system = left.filter(n => n.startsWith('$'));
     const plain = left.filter(n => !n.startsWith('$'));
     const hints: string[] = [];
     if (plain.length > 0) {
-        hints.push(`define ${plain.length === 1 ? 'it' : 'them'} in the file or pass --var/--env; a name.response.* reference, or a name a # @set takes, needs that request to have answered first`);
+        hints.push(`define ${plain.length === 1 ? 'it' : 'them'} in the ${inBodyFile ? '.http ' : ''}file or pass --var/--env; a name.response.* reference, or a name a # @set takes, needs that request to have answered first`);
     }
     if (system.length > 0) {
         hints.push(`the runner does not support ${system.length === 1 ? 'that system variable' : 'those system variables'}, or the format is wrong`);
+    }
+    if (inBodyFile) {
+        hints.push('"<" instead of "<@" sends the file as it is');
     }
     return `${unresolvedSummary(left)}: ${hints.join('; ')}; "# @allow-unresolved" sends the text as it is`;
 }

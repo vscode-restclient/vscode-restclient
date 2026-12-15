@@ -11,7 +11,7 @@ We support two types of variables, one is **Custom Variables** which is defined 
 
 The reference syntax of system and custom variables types has a subtle difference, for the former the syntax is `{{$SystemVariableName}}`, while for the latter the syntax is `{{CustomVariableName}}`, without preceding `$` before variable name. The definition syntax and location for different types of custom variables are different. Notice that when the same name used for custom variables, request variables takes higher resolving precedence over file variables, file variables takes higher precedence over environment variables.
 
-A reference that cannot be resolved is an error, not text: the editor does not send the request and names the variable; the terminal runner marks the request `ERROR`, names it and exits with 1; the MCP server returns it as an error. The same goes for the content of a body file given with `<@`: the message names the file. To send a request whose text is meant to carry `{{…}}` (a body that is itself a template, for instance), add `# @allow-unresolved` to it.
+A reference that cannot be resolved is an error, not text: the editor does not send the request and names the variable; the terminal runner marks the request `ERROR`, names it and exits with 1; the MCP server returns it as an error. The same goes for the content of a body file given with `<@`: the message names the file. A file that is itself a template, with `{{…}}` meant for the server, goes with `<` instead of `<@`, which sends it as it is. To send a request whose text is meant to carry `{{…}}` (a body that is itself a template, for instance), add `# @allow-unresolved` to it.
 
 ## Custom Variables
 

@@ -117,7 +117,8 @@ export class Selector {
             metadatas: metadatas,
             assertions,
             captures,
-            captureScope
+            captureScope,
+            resolvedVariables: promptVariables,
         };
     }
 
