@@ -13,6 +13,14 @@ import { SystemVariableProvider } from './systemVariableProvider';
 
 type FileVariableValue = { name: string; value: string; description?: string };
 
+/** A system variable whose value is a sign-in: it opens a browser or asks for an account. */
+export function takesSignIn(reference: string): boolean {
+    return /^\$(?:oidcAccessToken|aadV2Token|aadToken)\b/.test(reference);
+}
+
+/** The value of a file variable, resolved when it is first asked for, and `undefined` for a name the file does not define. */
+export type FileVariableResolver = (name: string) => Promise<string | undefined>;
+
 export class FileVariableProvider implements HttpVariableProvider {
     private static _instance: FileVariableProvider;
 
@@ -43,7 +51,13 @@ export class FileVariableProvider implements HttpVariableProvider {
         return variables.some(v => v.name === name);
     }
 
-    public async get(name: string, document: TextDocument, context?: HttpVariableContext): Promise<HttpVariable> {
+    /**
+     * `display`: the value is only to be shown (hover, completion). A
+     * reference whose value takes a sign-in is then left as written: resolving
+     * it opened the browser for a sign-in nobody asked for, and put the token on
+     * the clipboard (#123). It is obtained when the request is sent.
+     */
+    public async get(name: string, document: TextDocument, context?: HttpVariableContext, display = false): Promise<HttpVariable> {
         const isEncoded = name.startsWith("%");
         name = name.replace(/^%/, "");
         const variables = await this.getFileVariables(document);
@@ -53,10 +67,10 @@ export class FileVariableProvider implements HttpVariableProvider {
         } else {
             // Once per request: every reference of it sees the same values.
             const once = context?.request;
-            const variableMap = await (once
+            const resolver = once
                 ? (once.fileVariables ??= this.resolveFileVariables(document, variables))
-                : this.resolveFileVariables(document, variables));
-            let value = variableMap.get(name);
+                : this.resolveFileVariables(document, variables, display);
+            let value = await resolver(name);
             if (value === undefined) {
                 // The request's cache belongs to another document (the editor in front changed mid-request).
                 return { name, error: ResolveErrorMessage.FileVariableNotExist };
@@ -69,10 +83,27 @@ export class FileVariableProvider implements HttpVariableProvider {
     }
 
     public async getAll(document: TextDocument): Promise<HttpVariable[]> {
+        return this.all(document, false);
+    }
+
+    /** All of them, to be shown: as `get` with `display`. */
+    public async getAllForDisplay(document: TextDocument): Promise<HttpVariable[]> {
+        return this.all(document, true);
+    }
+
+    private async all(document: TextDocument, display: boolean): Promise<HttpVariable[]> {
         const variables = await this.getFileVariables(document);
-        const variableMap = await this.resolveFileVariables(document, variables);
-        const descriptions = new Map(variables.map(v => [v.name, v.description]));
-        return [...variableMap.entries()].map(([name, value]) => ({ name, value, description: descriptions.get(name) }));
+        const resolver = this.resolveFileVariables(document, variables, display);
+        const all: HttpVariable[] = [];
+        for (const { name, description } of variables) {
+            all.push({ name, value: await resolver(name), description });
+        }
+        return all;
+    }
+
+    /** The names of the file variables, imported ones included: nothing is resolved, so nothing is asked for. */
+    public async names(document: TextDocument): Promise<string[]> {
+        return (await this.getFileVariables(document)).map(v => v.name);
     }
 
     /**
@@ -133,20 +164,31 @@ export class FileVariableProvider implements HttpVariableProvider {
      * so `@id = {{$guid}}` is the same id wherever it ends up. A cycle leaves
      * its reference as written, which the request then reports as unresolved.
      */
-    private async resolveFileVariables(document: TextDocument, variables: FileVariableValue[]): Promise<Map<string, string>> {
+    private resolveFileVariables(document: TextDocument, variables: FileVariableValue[], display = false): FileVariableResolver {
         const written = new Map(variables.map(({ name, value }): [string, string] => [name, value]));
-        const resolved = new Map<string, string>();
+        const resolved = new Map<string, Promise<string>>();
         const resolving = new Set<string>();
 
-        const resolve = async (name: string): Promise<string> => {
+        // Only what is asked for, and what it names: resolving one variable
+        // resolved them all, so a request that does not use a token signed in
+        // for it, and so did the outline and the hover (#123).
+        const resolve = (name: string): Promise<string> => {
             const known = resolved.get(name);
             if (known !== undefined) {
                 return known;
             }
+            const value = resolveOnce(name);
+            resolved.set(name, value);
+            return value;
+        };
+        const resolveOnce = async (name: string): Promise<string> => {
             resolving.add(name);
             const value = await this.substituteOnce(document, written.get(name)!, async (reference, context) => {
                 if (written.has(reference)) {
                     return resolving.has(reference) ? undefined : resolve(reference);
+                }
+                if (display && takesSignIn(reference)) {
+                    return undefined;
                 }
                 const found = await this.fromOtherProviders(document, reference, context);
                 if (found === undefined || !found.configuration) {
@@ -159,14 +201,10 @@ export class FileVariableProvider implements HttpVariableProvider {
                     written.has(inner) && !resolving.has(inner) ? resolve(inner) : undefined);
             });
             resolving.delete(name);
-            resolved.set(name, value);
             return value;
         };
 
-        for (const name of written.keys()) {
-            await resolve(name);
-        }
-        return resolved;
+        return async (name: string) => written.has(name) ? resolve(name) : undefined;
     }
 
     /**

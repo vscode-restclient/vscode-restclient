@@ -63,6 +63,7 @@
     "taken by a \"# @set\" line: send that request first, with this environment selected": "lo toma una línea \"# @set\": envía antes esa petición, con este entorno seleccionado",
     "it is defined, but it came inside another value, which is not expanded again": "está definida, pero llegó dentro de otro valor, que no se vuelve a expandir",
     "no token was obtained": "no se obtuvo ningún token",
+    "The token is obtained by signing in when the request is sent.": "El token se obtiene iniciando sesión al enviar la petición.",
     "The server for the callback of the sign-in did not start: {0}": "El servidor que recibe el retorno del inicio de sesión no ha arrancado: {0}",
     "port {0} is taken; the provider sends the callback to that one": "el puerto {0} está ocupado, y el proveedor envía el retorno a ese",
     "The sign-in was not completed in the browser within {0} minutes.": "El inicio de sesión no se ha completado en el navegador en un plazo de {0} minutos.",

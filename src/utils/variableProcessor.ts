@@ -93,7 +93,8 @@ export class VariableProcessor {
     public static async getAllVariablesDefinitions(document: TextDocument): Promise<Map<string, VariableType[]>> {
         const [, [requestProvider], [fileProvider], [environmentProvider]] = this.providers;
         const requestVariables = await (requestProvider as RequestVariableProvider).getAll(document);
-        const fileVariables = await (fileProvider as FileVariableProvider).getAll(document);
+        // Only the names: their values are not needed to know that they are defined.
+        const fileVariables = (await (fileProvider as FileVariableProvider).names(document)).map(name => ({ name }));
         const environmentVariables = await (environmentProvider as EnvironmentVariableProvider).getAll(document);
 
         const variableDefinitions = new Map<string, VariableType[]>();
