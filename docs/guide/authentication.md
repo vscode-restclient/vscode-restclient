@@ -129,7 +129,7 @@ One thing differs from `rest-client.certificates`: **a key has no port.** A `cal
 
 As there, case-equivalent keys that are the best match for the domain and name different certificates are a conflict: the request fails with an error naming those keys, before the browser is opened. An invalid wildcard key is ignored, and logged once per key per session to the REST-OIDC output channel.
 
-A domain for which no entry gives a certificate gets a warning and a server over plain HTTP. The warning names the keys written with a port, when there are any.
+A domain for which no entry gives a certificate, or whose certificate cannot be read, stops the sign-in before the browser is opened: the callback goes to `https`, and a server without a certificate could never receive it. The error names the keys written with a port, when there are any.
 
 ## OpenID Connect
 
@@ -154,7 +154,9 @@ After the name come `new` and `name:value` pairs, separated by spaces, in any or
 | `issuer:` | Accepted and not used: the two endpoints say where to go. |
 | `new` | Signs in again, instead of using the token kept from an earlier sign-in. |
 
-The redirect URI to register with the provider is `http://localhost:7777`; with `callbackPort:` it is `http://localhost:<callbackPort>`, and with `callbackDomain:` it is `https://<callbackDomain>:<callbackPort>`.
+The redirect URI to register with the provider is `http://localhost:7777`; with `callbackPort:` it is `http://localhost:<callbackPort>`, and with `callbackDomain:` it is `https://<callbackDomain>:<callbackPort>`. The local server that receives it starts before the browser is opened, on that port: if the port is taken, the sign-in says so.
+
+The sign-in waits five minutes for the browser to come back, and then ends with an error. A provider that answers the code with no access token is an error too: the request is not sent.
 
 The token is kept in memory until VS Code is closed, for the exact parameters it was asked with, and refreshed when it expires. The variable is for the editor: the terminal runner does not resolve it.
 
