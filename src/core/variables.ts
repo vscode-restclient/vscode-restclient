@@ -146,6 +146,28 @@ export function allowsUnresolved(text: string): boolean {
     return false;
 }
 
+/**
+ * Every `{{…}}` reference of a text that is all body, such as the content of
+ * a `<@ file`: nothing in it is a comment or a definition. In order, without
+ * repeats.
+ */
+export function variableReferences(text: string): string[] {
+    const names: string[] = [];
+    for (const match of text.matchAll(REFERENCE)) {
+        const name = match[1].trim();
+        if (name && !names.includes(name)) {
+            names.push(name);
+        }
+    }
+    return names;
+}
+
+/** What is left unresolved in a `<@ file` of the body: the file as written in the request, and the names. */
+export interface UnresolvedInFile {
+    file: string;
+    names: string[];
+}
+
 /** `unresolved variable: host` or `unresolved variables: host, token`. */
 export function unresolvedSummary(names: readonly string[]): string {
     return `unresolved variable${names.length === 1 ? '' : 's'}: ${names.join(', ')}`;

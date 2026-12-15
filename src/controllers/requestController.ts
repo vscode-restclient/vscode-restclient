@@ -93,13 +93,19 @@ export class RequestController {
         // parse http request
         let httpRequest: HttpRequest;
         try {
-            httpRequest = await RequestParserFactory.createRequestParser(text, settings).parseHttpRequest(name);
+            httpRequest = await RequestParserFactory.createRequestParser(text, settings, selectedRequest.resolvedVariables).parseHttpRequest(name);
         } catch (error) {
             if (!(error instanceof CurlCommandError)) {
                 throw error;
             }
             // A cURL command that cannot be sent as curl would send it: nothing goes out, and this says why.
             window.showErrorMessage(RequestController.curlRefusal(error));
+            return;
+        }
+
+        const inFiles = await this.unresolvedInFilesRefusal(httpRequest, metadatas, document);
+        if (inFiles) {
+            window.showErrorMessage(inFiles);
             return;
         }
 
@@ -159,7 +165,11 @@ export class RequestController {
             throw new Error(refusal);
         }
         const settings: IRestClientSettings = new RestClientSettings(new RequestSettings(metadatas));
-        const httpRequest = await RequestParserFactory.createRequestParser(text, settings).parseHttpRequest(name);
+        const httpRequest = await RequestParserFactory.createRequestParser(text, settings, selectedRequest.resolvedVariables).parseHttpRequest(name);
+        const inFiles = await this.unresolvedInFilesRefusal(httpRequest, metadatas, document);
+        if (inFiles) {
+            throw new Error(inFiles);
+        }
         const response = httpRequest.method === 'WEBSOCKET'
             ? await this.runWebSocket(httpRequest, settings, document, { assertions, captures, captureScope })
             : await this.runCore(httpRequest, settings, document, { assertions, captures, captureScope });
@@ -187,6 +197,24 @@ export class RequestController {
         const reasons = await Promise.all(names.map(async name => `${name} (${await VariableProcessor.explain(name, document)
             ?? (setTargets.has(name) ? l10n.t('taken by a "# @set" line: send that request first, with this environment selected') : l10n.t('not defined'))})`));
         return l10n.t('Not sent, unresolved: {0}. Fix it, or add "# @allow-unresolved" to the request to send the text as it is.', reasons.join('; '));
+    }
+
+    /**
+     * The same, for a `<@ file` of the body (#140): its variables are put in
+     * place when the request is parsed, after the check above, and what was
+     * left went out as `{{name}}`.
+     */
+    private async unresolvedInFilesRefusal(request: HttpRequest, metadatas: Map<RequestMetadata, string | undefined>, document: TextDocument | undefined): Promise<string | undefined> {
+        if (request.unresolvedInFiles.length === 0 || metadatas.has(RequestMetadata.AllowUnresolved)) {
+            return undefined;
+        }
+        const setTargets = setTargetsOf(document);
+        const files = await Promise.all(request.unresolvedInFiles.map(async ({ file, names }) => {
+            const reasons = await Promise.all(names.map(async name => `${name} (${await VariableProcessor.explain(name, document)
+                ?? (setTargets.has(name) ? l10n.t('taken by a "# @set" line: send that request first, with this environment selected') : l10n.t('not defined'))})`));
+            return l10n.t('in {0}: {1}', file, reasons.join(', '));
+        }));
+        return l10n.t('Not sent, unresolved {0}. Fix it, write "<" instead of "<@" to send the file as it is, or add "# @allow-unresolved" to the request.', files.join('; '));
     }
 
     public async rerun() {

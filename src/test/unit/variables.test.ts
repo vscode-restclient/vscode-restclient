@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { Imported, variablesWithImports } from '../../core/imports';
-import { allowsUnresolved, blockingUnresolved, fileVariableValue, fileVariableDescriptions, unresolvedSummary, unresolvedVariables } from '../../core/variables';
+import { variableReferences, allowsUnresolved, blockingUnresolved, fileVariableValue, fileVariableDescriptions, unresolvedSummary, unresolvedVariables } from '../../core/variables';
 
 const BR = String.fromCharCode(10);
 const j = (...l: string[]) => l.join(BR);
@@ -9,6 +9,11 @@ const j = (...l: string[]) => l.join(BR);
 // is an error, in the editor and in the runner alike, unless the request says
 // `# @allow-unresolved`.
 describe('unresolved variables', () => {
+    it('P-140 · in a body file every reference counts, a line starting with # too, each name once', () => {
+        assert.deepStrictEqual(variableReferences('# {{a}}\n// {{b}}\n@c = {{c}}\n{{ a }} {{d}} {{}}'), ['a', 'b', 'c', 'd']);
+        assert.deepStrictEqual(variableReferences('{"a": 1}'), []);
+    });
+
     it('P-96 · lists what is still {{…}} in what will be sent, in order, once each', () => {
         const text = j('GET {{host}}/items/{{id}}?x={{id}}', 'Authorization: Bearer {{ token }}', '', '{"ref": "{{host}}"}');
         assert.deepStrictEqual(unresolvedVariables(text), ['host', 'id', 'token']);

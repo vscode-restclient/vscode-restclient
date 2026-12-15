@@ -15,4 +15,11 @@ export interface SelectedRequest {
 
     /** Where those values go: the document and the environment it was resolved with. */
     captureScope: string;
+
+    /**
+     * What the text was resolved with: the answers to `# @prompt` and the
+     * variables put in place, each once. A `<@ file` of the body resolves
+     * with the same, so that `@id = {{$guid}}` is one id in both.
+     */
+    resolvedVariables?: Map<string, string>;
 }

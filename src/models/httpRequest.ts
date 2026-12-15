@@ -1,5 +1,6 @@
 import { CancelableRequest, Response } from 'got';
 import { Stream } from 'stream';
+import type { UnresolvedInFile } from '../core/variables';
 import { getContentType } from '../utils/misc';
 import { RequestHeaders } from './base';
 
@@ -9,6 +10,8 @@ export class HttpRequest {
     public documentUri?: string;
     /** When the whole body is one file, sent as it is: its absolute path. `body` is then the stream that reads it. */
     public bodyFile?: string;
+    /** The `<@ file` of the body whose variables did not all resolve. */
+    public unresolvedInFiles: UnresolvedInFile[] = [];
     private _underlyingRequest: CancelableRequest<Response<Buffer>>;
     public constructor(
         public method: string,

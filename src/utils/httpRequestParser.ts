@@ -3,6 +3,7 @@ import { EOL } from 'os';
 import * as path from 'path';
 import { Stream } from 'stream';
 import type { IRestClientSettings } from '../models/configurationSettings';
+import { UnresolvedInFile, variableReferences } from '../core/variables';
 import { FormParamEncodingStrategy } from '../models/formParamEncodingStrategy';
 import { HttpRequest } from '../models/httpRequest';
 import { RequestParser } from '../models/requestParser';
@@ -26,8 +27,10 @@ export class HttpRequestParser implements RequestParser {
     private readonly queryStringLinePrefix = /^\s*[&\?]/;
     private readonly inputFileSyntax = /^<(?:(?<processVariables>@)(?<encoding>\w+)?)?\s+(?<filepath>.+?)\s*$/;
     private readonly defaultFileEncoding = 'utf8';
+    private readonly unresolvedInFiles: UnresolvedInFile[] = [];
 
-    public constructor(private readonly requestRawText: string, private readonly settings: IRestClientSettings) {
+    /** `resolvedVariables`: what the text of the request was resolved with, for its `<@ file`. */
+    public constructor(private readonly requestRawText: string, private readonly settings: IRestClientSettings, private readonly resolvedVariables = new Map<string, string>()) {
     }
 
     public async parseHttpRequest(name?: string): Promise<HttpRequest> {
@@ -124,6 +127,7 @@ export class HttpRequestParser implements RequestParser {
         }
 
         const request = new HttpRequest(requestLine.method, requestLine.url, headers, body, bodyLines.join(EOL), name);
+        request.unresolvedInFiles = this.unresolvedInFiles;
         if (body && typeof body !== 'string' && bodyLines.length === 1 && !MimeUtility.isMultiPartFormData(contentTypeHeader)) {
             const file = this.inputFileSyntax.exec(bodyLines[0])?.groups;
             if (file && !file.processVariables) {
@@ -213,10 +217,16 @@ export class HttpRequestParser implements RequestParser {
                             if (groupsValues.processVariables) {
                                 const buffer = await fs.readFile(fileAbsolutePath);
                                 const fileContent = buffer.toString((groupsValues.encoding || this.defaultFileEncoding) as BufferEncoding);
-                                const resolvedContent = await VariableProcessor.processRawRequest(fileContent);
+                                const resolvedContent = await VariableProcessor.processRawRequest(fileContent, this.resolvedVariables);
+                                // The text of the request was checked before it was parsed; the file is read only now.
+                                const names = variableReferences(resolvedContent);
+                                if (names.length > 0) {
+                                    this.unresolvedInFiles.push({ file: inputFilePath, names });
+                                }
                                 combinedStream.append(resolvedContent);
                             } else {
-                                combinedStream.append(fs.createReadStream(fileAbsolutePath));
+                                // Opened when it is read: a request that is refused, or only looked at, leaves nothing open.
+                                combinedStream.append((next: (stream: fs.ReadStream) => void) => next(fs.createReadStream(fileAbsolutePath)));
                             }
                         } else {
                             combinedStream.append(line);
