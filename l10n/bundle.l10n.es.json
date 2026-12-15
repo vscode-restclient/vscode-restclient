@@ -63,6 +63,7 @@
     "taken by a \"# @set\" line: send that request first, with this environment selected": "lo toma una línea \"# @set\": envía antes esa petición, con este entorno seleccionado",
     "it is defined, but it came inside another value, which is not expanded again": "está definida, pero llegó dentro de otro valor, que no se vuelve a expandir",
     "no token was obtained": "no se obtuvo ningún token",
+    "failed: {0}; the events above were received before": "ha fallado: {0}; los eventos de arriba se recibieron antes",
     "in {0}: {1}": "en {0}: {1}",
     "Not sent, unresolved {0}. Fix it, write \"<\" instead of \"<@\" to send the file as it is, or add \"# @allow-unresolved\" to the request.": "No se ha enviado, sin resolver {0}. Arréglalo, escribe \"<\" en lugar de \"<@\" para enviar el fichero tal cual, o añade \"# @allow-unresolved\" a la petición.",
     "it does not understand {0}: after the name it takes \"new\" and name:value pairs separated by spaces ({1}), each one once, with the scopes separated by commas": "no entiende {0}: tras el nombre admite \"new\" y pares nombre:valor separados por espacios ({1}), cada uno una sola vez, con los scopes separados por comas",

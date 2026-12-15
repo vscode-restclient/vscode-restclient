@@ -317,7 +317,7 @@ export class RequestController {
                 if (streaming) {
                     // Cancelling is the normal way to end a stream that never
                     // finishes: what was received stays in the panel.
-                    this._webview.finishStreaming(l10n.t('cancelled; the events above were received before'));
+                    this._webview.finishStreaming(l10n.t('cancelled; the events above were received before'), 'cancelled');
                 }
                 return;
             }
@@ -330,6 +330,10 @@ export class RequestController {
                 error.message = `The connection was rejected. Either the requested service isn’t running on the requested server/port, the proxy settings in vscode are misconfigured, or a firewall is blocking requests. Details: ${error}.`;
             } else if (error.code === 'ENETUNREACH') {
                 error.message = `You don't seem to be connected to a network. Details: ${error}`;
+            }
+            if (streaming) {
+                // A stream broken midway: what arrived stays, and the panel says it failed (#130).
+                this._webview.finishStreaming(l10n.t('failed: {0}; the events above were received before', String(error?.message ?? error)), 'failed');
             }
             this._requestStatusEntry.update({ state: RequestState.Error });
             Logger.error('Failed to send request:', error);
