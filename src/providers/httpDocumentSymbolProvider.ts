@@ -108,7 +108,8 @@ export class HttpDocumentSymbolProvider implements DocumentSymbolProvider {
             return [name, getCurrentHttpFileName()!];
         }
 
-        const text = await VariableProcessor.processRawRequest(rawText);
+        // Only to name the request: nothing in it signs in or asks for a secret (#123).
+        const text = await VariableProcessor.processRawRequest(rawText, undefined, true);
         const parser = RequestParserFactory.createRequestParser(text);
         let request: { method: string; url: string };
         try {

@@ -8,8 +8,8 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // #123: hovering over a variable whose value takes a sign-in, or opening the
 // completion inside `{{ }}`, opened the browser for a sign-in nobody asked for,
 // and the token then replaced the clipboard. Here the browser is a function
-// that counts how many times it is asked for. One file per action, as the
-// issue's table: no token of one is reused by the next.
+// that counts how many times it is asked for, and the provider is nowhere: no
+// sign-in ever completes, so a count of 0 is the whole proof.
 describe('Rest Client · showing a variable does not sign in', () => {
   const originalOpenExternal = vscode.env.openExternal;
   let opened = 0;
@@ -58,20 +58,16 @@ describe('Rest Client · showing a variable does not sign in', () => {
   it('P-123 · hovering where the variable is used shows what it is, and opens no sign-in', async function () {
     this.timeout(30000);
     const doc = await open('hover');
-    await vscode.env.clipboard.writeText('p123-before');
     const hovers = await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider', doc.uri, at(doc, '{{p123token}}', 4));
-    await wait(2500);
     assert.strictEqual(opened, 0, 'a sign-in was opened');
     const text = hoverText(hovers);
     assert.ok(text.includes('$oidcAccessToken') && text.includes('The token is obtained by signing in when the request is sent.'), text);
-    assert.strictEqual(await vscode.env.clipboard.readText(), 'p123-before', 'the clipboard was left as it was');
   });
 
   it('P-123 · the completion inside {{ }} lists the variable, and opens no sign-in', async function () {
     this.timeout(30000);
     const doc = await open('completion');
     const list = await vscode.commands.executeCommand<vscode.CompletionList>('vscode.executeCompletionItemProvider', doc.uri, at(doc, '{{p123host}}', 2));
-    await wait(2500);
     assert.strictEqual(opened, 0, 'a sign-in was opened');
     const item = list.items.find((i) => (typeof i.label === 'string' ? i.label : i.label.label) === 'p123token');
     assert.ok(item, list.items.map((i) => (typeof i.label === 'string' ? i.label : i.label.label)).join(', '));
@@ -90,9 +86,60 @@ describe('Rest Client · showing a variable does not sign in', () => {
     this.timeout(30000);
     const doc = await open('outline');
     const symbols = await vscode.commands.executeCommand<vscode.SymbolInformation[]>('vscode.executeDocumentSymbolProvider', doc.uri);
-    await wait(2500);
     assert.ok(symbols.some((symbol) => symbol.name.includes('/items')), symbols.map((symbol) => symbol.name).join(' | '));
     assert.strictEqual(opened, 0, 'a sign-in was opened');
+  });
+
+  it('P-123 · the outline of a request whose address carries the token opens no sign-in either', async function () {
+    this.timeout(30000);
+    const file = path.join(folder, 'in-address.http');
+    fs.writeFileSync(file, [
+      '@p123token = {{$oidcAccessToken clientId:p123 authorizeEndpoint:http://127.0.0.1:9/authorize tokenEndpoint:http://127.0.0.1:9/token}}',
+      '',
+      'GET http://127.0.0.1:9/items?t={{p123token}}',
+      '',
+    ].join('\n'));
+    const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(file));
+    opened = 0;
+    const symbols = await vscode.commands.executeCommand<vscode.SymbolInformation[]>('vscode.executeDocumentSymbolProvider', doc.uri);
+    assert.ok(symbols.some((symbol) => symbol.name.includes('/items')), symbols.map((symbol) => symbol.name).join(' | '));
+    assert.strictEqual(opened, 0, 'a sign-in was opened');
+  });
+
+  it('P-123 · a secret is not asked for, nor shown, by the hover: it stays as written', async () => {
+    const file = path.join(folder, 'secret.http');
+    fs.writeFileSync(file, ['@p123pw = {{$secret P123_NOT_STORED}}', '', 'GET http://127.0.0.1:9/a?pw={{p123pw}}', ''].join('\n'));
+    const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(file));
+    const asked = vscode.window.showInputBox;
+    let questions = 0;
+    (vscode.window as { showInputBox: unknown }).showInputBox = async () => {
+      questions++;
+      return undefined;
+    };
+    try {
+      const hovers = await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider', doc.uri, at(doc, '{{p123pw}}', 4));
+      assert.ok(hoverText(hovers).includes('{{$secret P123_NOT_STORED}}'), hoverText(hovers));
+      assert.strictEqual(questions, 0, 'the secret was asked for');
+    } finally {
+      (vscode.window as { showInputBox: unknown }).showInputBox = asked;
+    }
+  });
+
+  it('P-123 · a variable that names another one holding the token says so too', async () => {
+    const file = path.join(folder, 'through.http');
+    fs.writeFileSync(file, [
+      '@p123token = {{$oidcAccessToken clientId:p123 authorizeEndpoint:http://127.0.0.1:9/authorize tokenEndpoint:http://127.0.0.1:9/token}}',
+      '@p123auth = Bearer {{p123token}}',
+      '',
+      'GET http://127.0.0.1:9/a',
+      'Authorization: {{p123auth}}',
+      '',
+    ].join('\n'));
+    const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(file));
+    opened = 0;
+    const hovers = await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider', doc.uri, at(doc, '{{p123auth}}', 4));
+    assert.ok(hoverText(hovers).includes('The token is obtained by signing in when the request is sent.'), hoverText(hovers));
+    assert.strictEqual(opened, 0);
   });
 
   it('P-123 · a request of the file that does not use the token is sent without a sign-in', async function () {

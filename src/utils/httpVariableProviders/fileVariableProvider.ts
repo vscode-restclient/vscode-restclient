@@ -15,7 +15,21 @@ type FileVariableValue = { name: string; value: string; description?: string };
 
 /** A system variable whose value is a sign-in: it opens a browser or asks for an account. */
 export function takesSignIn(reference: string): boolean {
-    return /^\$(?:oidcAccessToken|aadV2Token|aadToken)\b/.test(reference);
+    return /^\$(?:oidcAccessToken|aadV2Token)\b/.test(reference);
+}
+
+/**
+ * What a value that is only shown leaves as written: a sign-in, and a secret,
+ * which would be asked for when it is not stored and shown in clear when it is.
+ */
+export function notForDisplay(reference: string): boolean {
+    return takesSignIn(reference) || /^\$secret\b/.test(reference);
+}
+
+/** A file variable resolved to be shown: its value, and whether a sign-in was left in it. */
+export interface DisplayedValue {
+    value: string;
+    signIn: boolean;
 }
 
 /** The value of a file variable, resolved when it is first asked for, and `undefined` for a name the file does not define. */
@@ -52,12 +66,12 @@ export class FileVariableProvider implements HttpVariableProvider {
     }
 
     /**
-     * `display`: the value is only to be shown (hover, completion). A
-     * reference whose value takes a sign-in is then left as written: resolving
+     * `context.display`: the value is only to be shown (hover, completion,
+     * outline). A sign-in or a secret in it is then left as written: resolving
      * it opened the browser for a sign-in nobody asked for, and put the token on
      * the clipboard (#123). It is obtained when the request is sent.
      */
-    public async get(name: string, document: TextDocument, context?: HttpVariableContext, display = false): Promise<HttpVariable> {
+    public async get(name: string, document: TextDocument, context?: HttpVariableContext): Promise<HttpVariable> {
         const isEncoded = name.startsWith("%");
         name = name.replace(/^%/, "");
         const variables = await this.getFileVariables(document);
@@ -67,7 +81,8 @@ export class FileVariableProvider implements HttpVariableProvider {
         } else {
             // Once per request: every reference of it sees the same values.
             const once = context?.request;
-            const resolver = once
+            const display = context?.display === true;
+            const resolver = once && !display
                 ? (once.fileVariables ??= this.resolveFileVariables(document, variables))
                 : this.resolveFileVariables(document, variables, display);
             let value = await resolver(name);
@@ -82,23 +97,41 @@ export class FileVariableProvider implements HttpVariableProvider {
         }
     }
 
+    /** All of them, to be shown: nothing in them signs in or asks for a secret (see `get`). */
     public async getAll(document: TextDocument): Promise<HttpVariable[]> {
-        return this.all(document, false);
+        return (await this.getAllForDisplay(document)).map(({ name, value, description }) => ({ name, value, description }));
     }
 
-    /** All of them, to be shown: as `get` with `display`. */
-    public async getAllForDisplay(document: TextDocument): Promise<HttpVariable[]> {
-        return this.all(document, true);
-    }
-
-    private async all(document: TextDocument, display: boolean): Promise<HttpVariable[]> {
+    /** All of them, to be shown, each saying whether a sign-in was left in its value. */
+    public async getAllForDisplay(document: TextDocument): Promise<(HttpVariable & { signIn: boolean })[]> {
         const variables = await this.getFileVariables(document);
-        const resolver = this.resolveFileVariables(document, variables, display);
-        const all: HttpVariable[] = [];
+        const shown = this.displayResolver(document, variables);
+        const all: (HttpVariable & { signIn: boolean })[] = [];
         for (const { name, description } of variables) {
-            all.push({ name, value: await resolver(name), description });
+            const { value, signIn } = (await shown(name))!;
+            all.push({ name, value, description, signIn });
         }
         return all;
+    }
+
+    /** One variable, to be shown: `undefined` for a name the file does not define. */
+    public async getForDisplay(name: string, document: TextDocument): Promise<(HttpVariable & { signIn: boolean }) | undefined> {
+        const variables = await this.getFileVariables(document);
+        const variable = variables.find(v => v.name === name.replace(/^%/, ''));
+        const shown = variable && await this.displayResolver(document, variables)(variable.name);
+        if (!variable || !shown) {
+            return undefined;
+        }
+        return { name: variable.name, value: name.startsWith('%') ? encodeURIComponent(shown.value) : shown.value, description: variable.description, signIn: shown.signIn };
+    }
+
+    private displayResolver(document: TextDocument, variables: FileVariableValue[]): (name: string) => Promise<DisplayedValue | undefined> {
+        const signIns = new Set<string>();
+        const resolver = this.resolveFileVariables(document, variables, true, signIns);
+        return async name => {
+            const value = await resolver(name);
+            return value === undefined ? undefined : { value, signIn: signIns.has(name) };
+        };
     }
 
     /** The names of the file variables, imported ones included: nothing is resolved, so nothing is asked for. */
@@ -157,14 +190,24 @@ export class FileVariableProvider implements HttpVariableProvider {
     }
 
     /**
-     * The value of every file variable, each written reference resolved once
-     * and in a single pass: what is put in place (an environment value, a
-     * response, a value a `# @set` took) is never read again for `{{…}}`. A
-     * reference to another file variable resolves that one first, also once,
-     * so `@id = {{$guid}}` is the same id wherever it ends up. A cycle leaves
-     * its reference as written, which the request then reports as unresolved.
+     * The value of a file variable when it is first asked for, and only of it
+     * and of what it names: each written reference resolved once and in a
+     * single pass, so what is put in place (an environment value, a response, a
+     * value a `# @set` took) is never read again for `{{…}}`. A reference to
+     * another file variable resolves that one first, also once, so
+     * `@id = {{$guid}}` is the same id wherever it ends up. A cycle leaves a
+     * reference as written, which the request then reports as unresolved:
+     * which one is left depends on the name asked for first.
+     *
+     * The names are asked for one after the other, as the variable processor
+     * does: `resolving` is shared by them, so two chains at once would take
+     * each other for a cycle.
+     *
+     * `display`: a sign-in or a secret is left as written, and `signIns` gets
+     * the names whose value has a sign-in left in it, directly or through
+     * another file variable.
      */
-    private resolveFileVariables(document: TextDocument, variables: FileVariableValue[], display = false): FileVariableResolver {
+    private resolveFileVariables(document: TextDocument, variables: FileVariableValue[], display = false, signIns = new Set<string>()): FileVariableResolver {
         const written = new Map(variables.map(({ name, value }): [string, string] => [name, value]));
         const resolved = new Map<string, Promise<string>>();
         const resolving = new Set<string>();
@@ -183,11 +226,27 @@ export class FileVariableProvider implements HttpVariableProvider {
         };
         const resolveOnce = async (name: string): Promise<string> => {
             resolving.add(name);
-            const value = await this.substituteOnce(document, written.get(name)!, async (reference, context) => {
+            try {
+                return await this.substituteOnce(document, written.get(name)!, async (reference, context) => lookUp(name, reference, context));
+            } finally {
+                resolving.delete(name);
+            }
+        };
+        const lookUp = async (name: string, reference: string, context: { rawRequest: string; parsedRequest: string }): Promise<string | undefined> => {
                 if (written.has(reference)) {
-                    return resolving.has(reference) ? undefined : resolve(reference);
+                    if (resolving.has(reference)) {
+                        return undefined;
+                    }
+                    const value = await resolve(reference);
+                    if (signIns.has(reference)) {
+                        signIns.add(name);
+                    }
+                    return value;
                 }
-                if (display && takesSignIn(reference)) {
+                if (display && notForDisplay(reference)) {
+                    if (takesSignIn(reference)) {
+                        signIns.add(name);
+                    }
                     return undefined;
                 }
                 const found = await this.fromOtherProviders(document, reference, context);
@@ -197,11 +256,16 @@ export class FileVariableProvider implements HttpVariableProvider {
                 // An environment value is configuration, like the file: the
                 // file variables it names are resolved, once, as they always
                 // were. Nothing else inside it is.
-                return this.substituteOnce(document, found.value, async inner =>
-                    written.has(inner) && !resolving.has(inner) ? resolve(inner) : undefined);
-            });
-            resolving.delete(name);
-            return value;
+                return this.substituteOnce(document, found.value, async inner => {
+                    if (!written.has(inner) || resolving.has(inner)) {
+                        return undefined;
+                    }
+                    const value = await resolve(inner);
+                    if (signIns.has(inner)) {
+                        signIns.add(name);
+                    }
+                    return value;
+                });
         };
 
         return async (name: string) => written.has(name) ? resolve(name) : undefined;

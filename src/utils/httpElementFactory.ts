@@ -4,7 +4,6 @@ import { ElementType, HttpElement } from '../models/httpElement';
 import { RequestMetadata } from '../models/requestMetadata';
 import { EnvironmentVariableProvider } from './httpVariableProviders/environmentVariableProvider';
 import { FileVariableProvider } from './httpVariableProviders/fileVariableProvider';
-import { signsIn } from '../providers/environmentOrFileVariableHoverProvider';
 import { RequestVariableProvider } from './httpVariableProviders/requestVariableProvider';
 import { escapeMarkdown } from './misc';
 import { Selector } from './selector';
@@ -56,9 +55,9 @@ export class HttpElementFactory {
         // Add file custom variables
         // Shown, not sent: a value that takes a sign-in is not resolved for it (#123).
         const fileVariables = await FileVariableProvider.Instance.getAllForDisplay(document);
-        for (const { name, value, description } of fileVariables) {
+        for (const { name, value, description, signIn } of fileVariables) {
             const documentation = new MarkdownString(`Value: \`${value}\``);
-            if (signsIn(String(value))) {
+            if (signIn) {
                 documentation.appendMarkdown(`\n\n${l10n.t('The token is obtained by signing in when the request is sent.')}`);
             }
             if (description) {

@@ -24,4 +24,9 @@ export interface HttpVariableContext {
      * resolved once for it, so `@id = {{$guid}}` is one id wherever it ends up.
      */
     request?: { fileVariables?: (name: string) => Promise<string | undefined> };
+    /**
+     * The text is only to be shown (the outline): a sign-in or a secret in it
+     * is left as written instead of resolved (#123).
+     */
+    display?: boolean;
 }
