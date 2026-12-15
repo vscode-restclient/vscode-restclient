@@ -13,7 +13,7 @@ So the first thing this fork shipped was not a feature. It was the net.
 
 |                                    | Original             | REST Client CE                                         |
 | ---------------------------------- | -------------------- | ------------------------------------------------------ |
-| Tests                              | 0                    | **<!-- tests:total -->308<!-- /tests -->** (<!-- tests:unit -->200<!-- /tests --> unit, <!-- tests:integration -->108<!-- /tests --> integration against a real server) |
+| Tests                              | 0                    | **<!-- tests:total -->350<!-- /tests -->** (<!-- tests:unit -->225<!-- /tests --> unit, <!-- tests:integration -->125<!-- /tests --> integration against a real server) |
 | Vulnerabilities in production deps | 75 (6 critical)      | **0**                                                  |
 | Packages                           | 1,487                | **400**                                                |
 | Telemetry                          | Application Insights | **none**                                               |

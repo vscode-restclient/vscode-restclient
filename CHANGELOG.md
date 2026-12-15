@@ -3,6 +3,15 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.1](https://github.com/vscode-restclient/vscode-restclient/compare/v3.0.0...v3.0.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* {{$oidcAccessToken}} reads its parameters in any order and a list of scopes whole, and what it does not understand stops the request ([#137](https://github.com/vscode-restclient/vscode-restclient/issues/137)) ([b5bd888](https://github.com/vscode-restclient/vscode-restclient/commit/b5bd88801771bbe1cae2db9fb89472f8f58e4b3a))
+* a {{$faker}} method that returns an object is sent as JSON on one line, instead of the text [object Object] ([#138](https://github.com/vscode-restclient/vscode-restclient/issues/138)) ([1c08bfc](https://github.com/vscode-restclient/vscode-restclient/commit/1c08bfcd54ca7cbb179083a751a886bec01e437a))
+* Copy Request As cURL copies the request that Send Request sends ([#144](https://github.com/vscode-restclient/vscode-restclient/issues/144)) ([bd07a66](https://github.com/vscode-restclient/vscode-restclient/commit/bd07a66152f4cd0f7d9f79b32d322315af6c20a8))
+
 ## [3.0.0](https://github.com/vscode-restclient/vscode-restclient/compare/v2.4.0...v3.0.0) (2026-12-14)
 
 
