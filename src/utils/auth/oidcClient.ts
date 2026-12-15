@@ -50,100 +50,97 @@ export class CodeLoopbackClient {
   }
 
   /**
-   * Initializes a loopback server with an available port
-   * @param preferredPort
-   * @param logger
-   * @returns
+   * The server of the callback, on the port the provider was given. The
+   * certificate is looked up here, before the browser is opened: entries in
+   * conflict stop the sign-in now, not once the user has signed in and the
+   * callback fails.
    */
-  static async initialize(callbackDomain: string, preferredPort: number | undefined): Promise<CodeLoopbackClient> {
-    const loopbackClient = new CodeLoopbackClient(callbackDomain);
-    // Looked up here, before the browser is opened: entries in conflict stop
-    // the sign-in now, not once the user has signed in and the callback fails.
+  static async initialize(callbackDomain: string, port: number): Promise<CodeLoopbackClient> {
+    const loopbackClient = new CodeLoopbackClient(callbackDomain, port);
     loopbackClient.certificatePaths = loopbackClient.findCertificatePaths();
-
-    if (preferredPort === 0 || preferredPort === undefined) {
-      return loopbackClient;
-    }
-    const isPortAvailable = await loopbackClient.isPortAvailable(preferredPort);
-
-    if (isPortAvailable) {
-      loopbackClient.port = preferredPort;
-    }
-
     return loopbackClient;
   }
 
+  /** What the callback brings, once it arrives. */
+  private codeListener: Promise<ServerAuthorizationCodeResponse & { url: string }> | undefined;
+
   /**
-   * Spins up a loopback server which returns the server response when the localhost redirectUri is hit
-   * @param successTemplate
-   * @param errorTemplate
-   * @returns
+   * Starts the server of the callback, and resolves once it listens. It is
+   * started before the browser is opened (#120): what keeps it from starting
+   * (no certificate for the domain, one that does not load, the port taken)
+   * ends the sign-in here, with the reason. Before, the browser was opened, a
+   * warning was shown and the sign-in waited for a callback that could never
+   * arrive.
    */
-  async listenForAuthCode(successTemplate?: string, errorTemplate?: string): Promise<ServerAuthorizationCodeResponse & { url: string }> {
-    if (!!this.server) {
+  async listen(successTemplate?: string, errorTemplate?: string): Promise<void> {
+    if (this.server) {
       throw new Error('Loopback server already exists. Cannot create another.');
     }
 
-    const authCodeListener = new Promise<ServerAuthorizationCodeResponse & { url: string }>((resolve, reject) => {
-      const handler = async (req: http.IncomingMessage, res: http.ServerResponse) => {
-        const url = req.url;
-        if (!url) {
-          res.end(errorTemplate || "Error occurred loading redirectUrl");
-          reject(new Error('Loopback server callback was invoked without a url. This is unexpected.'));
-          return;
-        } else if (url === "/") {
-          res.end(successTemplate || "Auth code was successfully acquired. You can close this window now.");
-          return;
-        }
+    let settle!: { resolve: (value: ServerAuthorizationCodeResponse & { url: string }) => void; reject: (error: Error) => void };
+    this.codeListener = new Promise((resolve, reject) => {
+      settle = { resolve, reject };
+    });
+    // Nobody waits for it until the browser is open: a rejection before that is not one nobody handles.
+    this.codeListener.catch(() => undefined);
 
-        const authCodeResponse = CodeLoopbackClient.getDeserializedQueryString(url);
-        if (authCodeResponse.code) {
-          const redirectUri = await this.getRedirectUri();
-          res.writeHead(302, { location: redirectUri }); // Prevent auth code from being saved in the browser history
-          res.end();
-        } else {
-          res.end(`Authorization Server Error:${sanitizeHtml(JSON.stringify(authCodeResponse))}`);
-          reject(new Error(`Authorization Server Error:${JSON.stringify(authCodeResponse)}`));
-        }
-        resolve({ url, ...authCodeResponse });
-      };
-
-      try {
-        const certificates = this.getSslCertificate();
-        if (certificates && (certificates.cert && certificates.key || certificates.pfx)) {
-          const options: SecureContextOptions = {
-            cert: certificates?.cert,
-            key: certificates?.key,
-            pfx: certificates?.pfx,
-            passphrase: certificates?.passphrase
-          };
-          this.server = https.createServer(options, handler);
-        } else {
-          this.server = http.createServer(handler);
-        }
-        this.server.listen(this.port);
-      } catch (ex) {
-        reportError('Failed to start server', ex);
+    const handler = async (req: http.IncomingMessage, res: http.ServerResponse) => {
+      const url = req.url;
+      if (!url) {
+        res.end(errorTemplate || "Error occurred loading redirectUrl");
+        settle.reject(new Error('Loopback server callback was invoked without a url. This is unexpected.'));
+        return;
+      } else if (url === "/") {
+        res.end(successTemplate || "Auth code was successfully acquired. You can close this window now.");
+        return;
       }
+
+      const authCodeResponse = CodeLoopbackClient.getDeserializedQueryString(url);
+      if (authCodeResponse.code) {
+        const redirectUri = this.getRedirectUri();
+        res.writeHead(302, { location: redirectUri }); // Prevent auth code from being saved in the browser history
+        res.end();
+      } else {
+        res.end(`Authorization Server Error:${sanitizeHtml(JSON.stringify(authCodeResponse))}`);
+        settle.reject(new Error(`Authorization Server Error:${JSON.stringify(authCodeResponse)}`));
+      }
+      settle.resolve({ url, ...authCodeResponse });
+    };
+
+    const certificate = this.getSslCertificate();
+    let server: http.Server | https.Server;
+    try {
+      server = certificate ? https.createServer(certificate, handler) : http.createServer(handler);
+    } catch (ex) {
+      throw new Error(l10n.t('The server for the callback of the sign-in did not start: {0}', ex instanceof Error ? ex.message : String(ex)));
+    }
+    this.server = server;
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', (ex: NodeJS.ErrnoException) => reject(new Error(l10n.t('The server for the callback of the sign-in did not start: {0}',
+        ex.code === 'EADDRINUSE' ? l10n.t('port {0} is taken; the provider sends the callback to that one', this.port) : ex.message))));
+      server.once('listening', () => resolve());
+      server.listen(this.port);
     });
+  }
 
-    // Wait for server to be listening
-    await new Promise<void>((resolve) => {
-      let ticks = 0;
-      const id = setInterval(() => {
-        if ((5000 / 100) < ticks) {
-          throw new Error('Timed out waiting for auth code listener to be registered.');
-        }
-
-        if (this.server.listening) {
-          clearInterval(id);
-          resolve();
-        }
-        ticks++;
-      }, 100);
+  /**
+   * The callback, or an error once `ms` have passed without it: the browser
+   * closed, the sign-in left halfway, a provider that never sends it back.
+   * Before, the wait had no end.
+   */
+  async waitForCode(ms: number): Promise<ServerAuthorizationCodeResponse & { url: string }> {
+    if (!this.codeListener) {
+      throw new Error('The server for the callback is not listening.');
+    }
+    let timer: NodeJS.Timeout | undefined;
+    const limit = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(l10n.t('The sign-in was not completed in the browser within {0} seconds.', Math.round(ms / 1000)))), ms);
     });
-
-    return authCodeListener;
+    try {
+      return await Promise.race([this.codeListener, limit]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /**
@@ -172,6 +169,12 @@ export class CodeLoopbackClient {
     }
   }
 
+  /**
+   * The certificate of an `https` callback, or `null` when the callback is
+   * `http://localhost` (no `callbackDomain`). With a domain the callback is
+   * `https`, so a certificate that is missing or does not load is an error:
+   * a server over plain HTTP could never receive it (#120).
+   */
   private getSslCertificate(): SecureContextOptions | null {
     if (!this.callbackDomain) {
       return null;
@@ -180,20 +183,22 @@ export class CodeLoopbackClient {
     if (!certPath && !keyPath && !pfxPath) {
       // Whoever knows rest-client.certificates writes the port, as there: say why that key was not it.
       const hint = this.keysWithPort.length > 0
-        ? ` A key of rest-client.oidcCertificates is written without a port: ${this.keysWithPort.map(key => JSON.stringify(key)).join(', ')} cannot match.`
+        ? ' ' + l10n.t('A key of rest-client.oidcCertificates is written without a port: {0} cannot match.', this.keysWithPort.map(key => JSON.stringify(key)).join(', '))
         : '';
-      reportError(`No certificates found for ${this.callbackDomain} in settings.${hint}`);
-      return null;
+      const message = l10n.t('No certificates found for {0} in rest-client.oidcCertificates: the callback goes to https://{0}, and its server cannot receive it without one.', this.callbackDomain) + hint;
+      remoteOutput.appendLine(`Error: ${message}`);
+      throw new Error(message);
     }
+    let certificate: SecureContextOptions;
     try {
-      const cert = this.resolveCertificate(certPath);
-      const key = this.resolveCertificate(keyPath);
-      const pfx = this.resolveCertificate(pfxPath);
-      return { cert, key, pfx, passphrase };
+      certificate = { cert: this.resolveCertificate(certPath), key: this.resolveCertificate(keyPath), pfx: this.resolveCertificate(pfxPath), passphrase };
     } catch (ex) {
-      reportError(`Failed to load certificates from: {certPath:${certPath}} {keyPath:${keyPath}} {pfxPath:${pfxPath}}`, ex);
-      return null;
+      throw new Error(l10n.t('The certificate for {0} could not be read: {1}', this.callbackDomain, ex instanceof Error ? ex.message : String(ex)));
     }
+    if (!(certificate.cert && certificate.key || certificate.pfx)) {
+      throw new Error(l10n.t('The certificate for {0} could not be read: {1}', this.callbackDomain, l10n.t('a file it names does not exist')));
+    }
+    return certificate;
   }
 
   private resolveCertificate(absoluteOrRelativePath: string | undefined): Buffer | undefined {
@@ -250,24 +255,6 @@ export class CodeLoopbackClient {
     if (!!this.server) {
       this.server.close();
     }
-  }
-
-  /**
-   * Attempts to create a server and listen on a given port
-   * @param port
-   * @returns
-   */
-  isPortAvailable(port: number): Promise<boolean> {
-    return new Promise(resolve => {
-      const server = http.createServer()
-        .listen(port, () => {
-          server.close();
-          resolve(true);
-        })
-        .on("error", () => {
-          resolve(false);
-        });
-    });
   }
 
   /**
@@ -330,6 +317,15 @@ export class CodeLoopbackClient {
 }
 
 export const CALLBACK_PORT = 7777;
+
+/**
+ * How long the sign-in waits for the browser to come back: five minutes, time
+ * enough for a password and a second factor. The tests shorten it through the
+ * environment, which they share with the extension.
+ */
+function signInWaitMs(): number {
+  return Number(process.env.RC_TEST_OIDC_WAIT_MS) || 5 * 60 * 1000;
+}
 
 export const remoteOutput = window.createOutputChannel('REST-OIDC');
 
@@ -472,16 +468,20 @@ export class OidcClient {
     try {
       // Inside the `try`: if it throws, what was noted above for this sign-in is still cleaned up.
       loopbackClient = await CodeLoopbackClient.initialize(this.callbackDomain, this.callbackPort);
+      // Listening before the browser is opened: a server that cannot start says so, and nobody signs in for nothing.
+      await loopbackClient.listen();
       await env.openExternal(uri);
-      const callBackResp = await loopbackClient.listenForAuthCode();
-      const codeExchangePromise = this._handleCallback(Uri.parse(callBackResp.url));
+      const callBackResp = await loopbackClient.waitForCode(signInWaitMs());
 
+      let timer: NodeJS.Timeout | undefined;
       const resp = await Promise.race([
-        codeExchangePromise,
-        new Promise<null>((_, reject) => setTimeout(() => reject('Cancelled'), 60000))
-      ]);
-      this._tokenInformation = resp as TokenInformation;
-      return resp?.access_token;
+        this._handleCallback(Uri.parse(callBackResp.url)),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error(l10n.t('The provider did not answer the exchange of the code within a minute.'))), 60000);
+        }),
+      ]).finally(() => clearTimeout(timer));
+      this._tokenInformation = resp;
+      return resp.access_token;
     } finally {
       loopbackClient?.closeServer();
       this._pendingStates = this._pendingStates.filter(n => n !== stateId);
@@ -517,7 +517,8 @@ export class OidcClient {
     return { access_token, refresh_token };
   }
 
-  private async _handleCallback(uri: Uri): Promise<TokenInformation | undefined> {
+  /** The token the code is exchanged for. A provider that gives none is an error: the request would go with an empty `Bearer`. */
+  private async _handleCallback(uri: Uri): Promise<TokenInformation> {
     const query = new URLSearchParams(uri.query);
     const code = query.get('code');
     const stateId = query.get('state');
@@ -548,6 +549,8 @@ export class OidcClient {
       code_verifier: codeVerifier,
       redirect_uri: this.redirectUri,
     }).toString();
+    let status: number;
+    let json: { access_token?: string; refresh_token?: string } | undefined;
     try {
       const response = await fetch(`${this.tokenEndpoint}`, {
         method: 'POST',
@@ -557,17 +560,17 @@ export class OidcClient {
         },
         body: postData
       });
-      const json = await response.json();
-      const { access_token, refresh_token } = json;
-      if (!access_token) {
-        reportError(`Failed to retrieve access token: ${response.status} ${JSON.stringify(json)}`);
-      }
-
-      return { access_token, refresh_token };
+      status = response.status;
+      json = await response.json().catch(() => undefined);
     } catch (ex) {
-      reportError('Failed to retrieve access token', ex);
-      return undefined;
+      throw new Error(l10n.t('The exchange of the code at {0} failed: {1}', this.tokenEndpoint, ex instanceof Error ? ex.message : String(ex)));
     }
+    if (!json?.access_token) {
+      const detail = `${status} ${JSON.stringify(json ?? null)}`;
+      remoteOutput.appendLine(`Error: Failed to retrieve access token: ${detail}`);
+      throw new Error(l10n.t('The provider gave no access token: {0}', detail));
+    }
+    return { access_token: json.access_token, refresh_token: json.refresh_token ?? '' };
   }
 
   /**

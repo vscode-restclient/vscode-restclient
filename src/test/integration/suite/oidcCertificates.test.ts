@@ -106,6 +106,10 @@ describe('Rest Client · the certificate of the OIDC callback server', () => {
   const originalShowWarningMessage = vscode.window.showWarningMessage;
   /** The visit of the sign-in in course; nothing while the extension has not opened the browser. */
   let visited: Promise<Seen> | undefined;
+  /** False for a browser that is opened and never comes back. */
+  let browserComesBack = true;
+  /** How many times the extension opened the browser for the sign-in in course. */
+  let browserOpened = 0;
   /** The certificates in the settings of the sign-in in course: what its browser trusts. */
   let trusted: string[] = [];
 
@@ -144,12 +148,15 @@ describe('Rest Client · the certificate of the OIDC callback server', () => {
    * Returns the response, what the browser saw, and the error Send Request
    * ended in, if it did. `certificates` are those the test put in the setting.
    */
-  async function signIn(callbackDomain: string | undefined, mark: string, certificates: { pem: string }[]) {
+  /** `port`: the one the callback is told, a free one when not given. `browser`: false for a browser that never comes back. */
+  async function signIn(callbackDomain: string | undefined, mark: string, certificates: { pem: string }[], options: { port?: number; browser?: boolean; clientId?: string } = {}) {
     trusted = certificates.map((c) => c.pem);
-    const port = await freePort();
+    const port = options.port ?? await freePort();
+    browserComesBack = options.browser ?? true;
+    browserOpened = 0;
     const base = `http://${LOOPBACK}:${providerPort}`;
     const domain = callbackDomain ? ` callbackDomain:${callbackDomain}` : '';
-    const token = `{{$oidcAccessToken new clientId:p114${domain} callbackPort:${port} authorizeEndpoint:${base}/authorize tokenEndpoint:${base}/token}}`;
+    const token = `{{$oidcAccessToken new clientId:${options.clientId ?? 'p114'}${domain} callbackPort:${port} authorizeEndpoint:${base}/authorize tokenEndpoint:${base}/token}}`;
     const doc = await vscode.workspace.openTextDocument({ language: 'http', content: `GET ${base}/api/${mark}${BR}Authorization: Bearer ${token}${BR}` });
     await vscode.window.showTextDocument(doc, { preview: false });
     visited = undefined;
@@ -188,6 +195,11 @@ describe('Rest Client · the certificate of the OIDC callback server', () => {
         r.setHeader('content-type', 'application/json');
         if (q.url === '/token') {
           tokenRequests.push(new URLSearchParams(body));
+          // #120: a provider that gives no token, for this client only.
+          if (new URLSearchParams(body).get('client_id') === 'p120-no-token') {
+            r.statusCode = 400;
+            return r.end(JSON.stringify({ error: 'invalid_grant' }));
+          }
           return r.end(JSON.stringify({ access_token: 'p114-token', refresh_token: 'p114-refresh' }));
         }
         apiRequests.push(q.url ?? '');
@@ -212,7 +224,10 @@ describe('Rest Client · the certificate of the OIDC callback server', () => {
       if (target.authority !== `${LOOPBACK}:${providerPort}` || !redirect) {
         return originalOpenExternal.call(vscode.env, target);
       }
-      visited = visitCallback(Number(new URL(redirect).port), query.get('state') ?? '');
+      browserOpened++;
+      if (browserComesBack) {
+        visited = visitCallback(Number(new URL(redirect).port), query.get('state') ?? '');
+      }
       return true;
     };
     (vscode.window as { showWarningMessage: unknown }).showWarningMessage = (message: string, ...rest: unknown[]) => {
@@ -276,23 +291,73 @@ describe('Rest Client · the certificate of the OIDC callback server', () => {
     assert.strictEqual((await get('http', LOOPBACK, port, '/')).error?.code, 'ECONNREFUSED');
   });
 
-  it('P-114 · a domain whose only key carries a port has no certificate: plain HTTP, and the warning says that the key with the port cannot match', async function () {
+  // #120: with a domain the callback is https, and a server over plain HTTP
+  // never received it; the sign-in waited for ever. Now it stops before the
+  // browser is opened, and says why.
+  it('P-114 · P-120 · a domain whose only key carries a port has no certificate: the sign-in stops before the browser, and says the key with the port cannot match', async function () {
     this.timeout(60000);
     const certificate = certificateInFiles('with-port');
     await setting('oidcCertificates', { 'login.example.test:7777': { cert: certificate.cert, key: certificate.key } });
 
-    const { failure, seen } = await signIn('login.example.test', 'p114-port', [certificate]);
+    const { port, failure } = await signIn('login.example.test', 'p114-port', [certificate]);
 
-    // The test delivers the callback over plain HTTP, which a browser would
-    // not do: that is why Send Request returns here at all.
-    assert.strictEqual(failure, undefined, `Send Request ended in an error: ${failure?.message}`);
-    assert.ok(seen, 'the extension did not open the browser for the sign-in');
-    assert.ok(notTls(seen.overTls.error), `the server answers, and not over TLS: ${seen.overTls.error?.code} ${seen.overTls.fingerprint}`);
-    assert.ok(seen.overHttp && !seen.overHttp.error, 'the server is plain HTTP');
-    const about = certificateWarnings();
-    assert.strictEqual(about.length, 1, JSON.stringify(warnings));
-    assert.ok(about[0].includes('No certificates found for login.example.test'), about[0]);
-    assert.ok(about[0].includes('without a port') && about[0].includes('"login.example.test:7777"'), about[0]);
+    assert.ok(failure, 'Send Request ended without an error');
+    assert.ok(failure.message.includes('No certificates found for login.example.test in rest-client.oidcCertificates'), failure.message);
+    assert.ok(failure.message.includes('without a port') && failure.message.includes('"login.example.test:7777"'), failure.message);
+    assert.strictEqual(browserOpened, 0, 'the browser was not opened');
+    assert.deepStrictEqual(apiRequests, [], 'the request was not sent');
+    assert.strictEqual((await get('http', LOOPBACK, port, '/')).error?.code, 'ECONNREFUSED', 'nothing is left listening');
+  });
+
+  it('P-120 · a certificate file that is not one: the server cannot start, and the sign-in says so before the browser', async function () {
+    this.timeout(60000);
+    await setting('oidcCertificates', { 'login.example.test': { cert: write('oidc/not-a-certificate.pem', 'nothing here'), key: write('oidc/not-a-key.key', 'nor here') } });
+
+    const { failure } = await signIn('login.example.test', 'p120-bad-certificate', []);
+
+    assert.ok(failure && failure.message.startsWith('The server for the callback of the sign-in did not start: '), failure?.message);
+    assert.strictEqual(browserOpened, 0, 'the browser was not opened');
+    assert.deepStrictEqual(apiRequests, []);
+  });
+
+  it('P-120 · the port of the callback taken: the sign-in says so, instead of listening on another one the provider does not know', async function () {
+    this.timeout(60000);
+    await setting('oidcCertificates', undefined);
+    const taken = net.createServer();
+    const port = await new Promise<number>((resolve) => taken.listen(0, () => resolve((taken.address() as net.AddressInfo).port)));
+    try {
+      const { failure } = await signIn(undefined, 'p120-port-taken', [], { port });
+      assert.ok(failure && failure.message.includes(`port ${port} is taken`), failure?.message);
+      assert.strictEqual(browserOpened, 0, 'the browser was not opened');
+    } finally {
+      await new Promise<void>((resolve) => taken.close(() => resolve()));
+    }
+  });
+
+  it('P-120 · a browser that never comes back: the sign-in ends after its time limit, says so, and frees the port', async function () {
+    this.timeout(60000);
+    await setting('oidcCertificates', undefined);
+    process.env.RC_TEST_OIDC_WAIT_MS = '3000';
+    try {
+      const started = Date.now();
+      const { port, failure } = await signIn(undefined, 'p120-no-callback', [], { browser: false });
+      assert.ok(failure && failure.message.includes('The sign-in was not completed in the browser within 3 seconds.'), failure?.message);
+      assert.ok(Date.now() - started < 20000, 'it ended by its limit');
+      assert.strictEqual(browserOpened, 1);
+      assert.deepStrictEqual(apiRequests, [], 'the request was not sent');
+      assert.strictEqual((await get('http', LOOPBACK, port, '/')).error?.code, 'ECONNREFUSED', 'the port was freed');
+    } finally {
+      delete process.env.RC_TEST_OIDC_WAIT_MS;
+    }
+  });
+
+  it('P-120 · a provider that gives no token: the request is not sent with an empty Bearer, and the error says what the provider answered', async function () {
+    this.timeout(60000);
+    await setting('oidcCertificates', undefined);
+    const { failure } = await signIn(undefined, 'p120-no-token', [], { clientId: 'p120-no-token' });
+    assert.ok(failure && failure.message.includes('The provider gave no access token: 400 {"error":"invalid_grant"}'), failure?.message);
+    assert.strictEqual(tokenRequests.length, 1, 'the code was exchanged');
+    assert.deepStrictEqual(apiRequests, [], 'the request was not sent');
   });
 
   it('P-114 · without a callbackDomain no certificate is looked up: the callback is plain HTTP on localhost, whatever the setting holds', async function () {
