@@ -1,7 +1,7 @@
 import { l10n, TextDocument } from 'vscode';
 import { VariableType } from "../models/variableType";
 import { EnvironmentVariableProvider } from './httpVariableProviders/environmentVariableProvider';
-import { FileVariableProvider } from './httpVariableProviders/fileVariableProvider';
+import { FileVariableProvider, notForDisplay } from './httpVariableProviders/fileVariableProvider';
 import { HttpVariableProvider } from './httpVariableProviders/httpVariableProvider';
 import { RequestVariableProvider } from './httpVariableProviders/requestVariableProvider';
 import { SystemVariableProvider } from './httpVariableProviders/systemVariableProvider';
@@ -16,7 +16,8 @@ export class VariableProcessor {
         [EnvironmentVariableProvider.Instance, true],
     ];
 
-    public static async processRawRequest(request: string, resolvedVariables: Map<string, string> = new Map<string, string>()) {
+    /** `display`: the text is only shown; a sign-in or a secret in it is left as written (#123). */
+    public static async processRawRequest(request: string, resolvedVariables: Map<string, string> = new Map<string, string>(), display = false) {
         const variableReferenceRegex = /\{{2}(.+?)\}{2}/g;
         let result = '';
         let match: RegExpExecArray | null;
@@ -28,7 +29,11 @@ export class VariableProcessor {
             lastIndex = variableReferenceRegex.lastIndex;
             const name = match[1].trim();
             const document = getCurrentTextDocument();
-            const context = { rawRequest: request, parsedRequest: result, request: thisRequest };
+            const context = { rawRequest: request, parsedRequest: result, request: thisRequest, display };
+            if (display && notForDisplay(name)) {
+                result += `{{${name}}}`;
+                continue variable;
+            }
             for (const [provider, cacheable] of this.providers) {
                 if (resolvedVariables.has(name)) {
                     result += resolvedVariables.get(name);
@@ -93,7 +98,8 @@ export class VariableProcessor {
     public static async getAllVariablesDefinitions(document: TextDocument): Promise<Map<string, VariableType[]>> {
         const [, [requestProvider], [fileProvider], [environmentProvider]] = this.providers;
         const requestVariables = await (requestProvider as RequestVariableProvider).getAll(document);
-        const fileVariables = await (fileProvider as FileVariableProvider).getAll(document);
+        // Only the names: their values are not needed to know that they are defined.
+        const fileVariables = (await (fileProvider as FileVariableProvider).names(document)).map(name => ({ name }));
         const environmentVariables = await (environmentProvider as EnvironmentVariableProvider).getAll(document);
 
         const variableDefinitions = new Map<string, VariableType[]>();

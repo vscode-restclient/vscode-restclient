@@ -1,4 +1,4 @@
-import { MarkdownString, SnippetString, TextDocument, window } from 'vscode';
+import { MarkdownString, SnippetString, TextDocument, window, l10n } from 'vscode';
 import * as Constants from '../common/constants';
 import { ElementType, HttpElement } from '../models/httpElement';
 import { RequestMetadata } from '../models/requestMetadata';
@@ -53,9 +53,13 @@ export class HttpElementFactory {
         }
 
         // Add file custom variables
-        const fileVariables = await FileVariableProvider.Instance.getAll(document);
-        for (const { name, value, description } of fileVariables) {
+        // Shown, not sent: a value that takes a sign-in is not resolved for it (#123).
+        const fileVariables = await FileVariableProvider.Instance.getAllForDisplay(document);
+        for (const { name, value, description, signIn } of fileVariables) {
             const documentation = new MarkdownString(`Value: \`${value}\``);
+            if (signIn) {
+                documentation.appendMarkdown(`\n\n${l10n.t('The token is obtained by signing in when the request is sent.')}`);
+            }
             if (description) {
                 documentation.appendMarkdown(`\n\n${escapeMarkdown(description)}`);
             }

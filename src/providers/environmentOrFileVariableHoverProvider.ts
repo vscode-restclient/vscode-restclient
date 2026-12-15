@@ -1,4 +1,4 @@
-import { CancellationToken, Hover, HoverProvider, MarkdownString, Position, TextDocument } from 'vscode';
+import { CancellationToken, Hover, HoverProvider, l10n, MarkdownString, Position, TextDocument } from 'vscode';
 import { EnvironmentVariableProvider } from '../utils/httpVariableProviders/environmentVariableProvider';
 import { FileVariableProvider } from '../utils/httpVariableProviders/fileVariableProvider';
 import { escapeMarkdown } from '../utils/misc';
@@ -15,9 +15,13 @@ export class EnvironmentOrFileVariableHoverProvider implements HoverProvider {
         const selectedVariableName = document.getText(wordRange);
 
         if (await FileVariableProvider.Instance.has(selectedVariableName, document)) {
-            const { name, value, description, error, warning } = await FileVariableProvider.Instance.get(selectedVariableName, document);
-            if (!warning && !error) {
+            const shown = await FileVariableProvider.Instance.getForDisplay(selectedVariableName, document);
+            if (shown) {
+                const { name, value, description } = shown;
                 const contents: MarkdownString[] = [new MarkdownString(value as string)];
+                if (shown.signIn) {
+                    contents.push(new MarkdownString(l10n.t('The token is obtained by signing in when the request is sent.')));
+                }
                 if (description) {
                     // Written by whoever wrote the file: shown as text, never as Markdown.
                     contents.push(new MarkdownString(`_${escapeMarkdown(description)}_`));

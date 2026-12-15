@@ -20,8 +20,13 @@ export interface HttpVariableContext {
     rawRequest: string;
     parsedRequest: string;
     /**
-     * Shared by every reference of one request: the file variables are
+     * Shared by every reference of one request: each file variable is
      * resolved once for it, so `@id = {{$guid}}` is one id wherever it ends up.
      */
-    request?: { fileVariables?: Promise<Map<string, string>> };
+    request?: { fileVariables?: (name: string) => Promise<string | undefined> };
+    /**
+     * The text is only to be shown (the outline): a sign-in or a secret in it
+     * is left as written instead of resolved (#123).
+     */
+    display?: boolean;
 }
