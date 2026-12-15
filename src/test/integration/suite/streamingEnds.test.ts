@@ -47,6 +47,8 @@ describe('Rest Client · a stream that does not end by itself', () => {
   });
 
   afterEach(async () => {
+    // A stream left running by a test that failed would paint on the next one.
+    await vscode.commands.executeCommand('rest-client.cancel-request');
     await setting('showResponseInDifferentTab', undefined);
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   });
@@ -83,6 +85,34 @@ describe('Rest Client · a stream that does not end by itself', () => {
     assert.ok(await waitFor(() => !responseTabs().some((l) => l.includes('streaming'))), responseTabs().join(' | '));
     assert.strictEqual(responseTabs().length, before + 1, responseTabs().join(' | '));
     assert.ok(/^Response\(\d+ms\)$/.test(responseTabs()[responseTabs().length - 1]), responseTabs().join(' | '));
+  });
+
+  it('P-130 · with showResponseInDifferentTab, a request sent during a stream gets its own panel, and the stream keeps its own', async function () {
+    this.timeout(30000);
+    await setting('showResponseInDifferentTab', true);
+    const { done } = await send('/sse-forever/p130-two');
+    const other = await vscode.workspace.openTextDocument({ language: 'http', content: `GET ${BASE}/echo/p130-other\n` });
+    await vscode.window.showTextDocument(other, { preview: false });
+    await vscode.commands.executeCommand('rest-client.request');
+    assert.ok(await waitFor(() => responseTabs().some((l) => /^Response\(\d+ms\)$/.test(l))), responseTabs().join(' | '));
+    assert.ok(responseTabs().some((l) => l.includes('streaming')), `the stream lost its panel: ${responseTabs().join(' | ')}`);
+    // The other request has ended: Cancel Request reaches the stream, which before could not be cancelled any more.
+    await vscode.commands.executeCommand('rest-client.cancel-request');
+    assert.strictEqual(await done, undefined);
+    assert.ok(await waitFor(() => responseTabs().includes('Response (cancelled)')), responseTabs().join(' | '));
+  });
+
+  it('P-130 · a stream cancelled and then rerun is sent again, and can be cancelled again', async function () {
+    this.timeout(30000);
+    const first = await send('/sse-forever/p130-rerun');
+    await vscode.commands.executeCommand('rest-client.cancel-request');
+    await first.done;
+    assert.ok(await waitFor(() => responseTabs().includes('Response (cancelled)')), responseTabs().join(' | '));
+    const again = Promise.resolve(vscode.commands.executeCommand('rest-client.rerun-last-request')).then(() => undefined, (e: Error) => e);
+    assert.ok(await waitFor(() => responseTabs().some((l) => l.includes('streaming'))), `not sent again: ${responseTabs().join(' | ')}`);
+    await vscode.commands.executeCommand('rest-client.cancel-request');
+    assert.strictEqual(await again, undefined);
+    assert.ok(await waitFor(() => responseTabs().includes('Response (cancelled)')), responseTabs().join(' | '));
   });
 
   it('P-130 · the panel closed during the stream, Cancel Request ends it without an exception', async function () {

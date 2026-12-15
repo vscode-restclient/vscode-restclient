@@ -76,12 +76,18 @@ export class HttpResponseWebview extends BaseWebview {
         this.context.subscriptions.push(registerCommandSafely('rest-client.save-response-body', this.saveBody, this));
     }
 
-    public async render(response: HttpResponse, column: ViewColumn) {
+    /** `of`: the request sent, when it may be one that streamed (`response.request` is a copy made on sending). */
+    public async render(response: HttpResponse, column: ViewColumn, of?: HttpRequest) {
         // The whole response of a stream goes in the panel that painted it, also with
         // `showResponseInDifferentTab`: otherwise that one stayed open, "streaming…" (#130).
-        const panel = this.streamingPanel ?? this.getPanel(column, this.getTitle(response));
+        // Only the response of the stream itself: another request sent meanwhile goes where it always went.
+        const ofTheStream = this.streamingPanel !== undefined && of === this.streamingRequest;
+        const panel = ofTheStream ? this.streamingPanel! : this.getPanel(column, this.getTitle(response));
         panel.title = this.getTitle(response);
-        this.streamingPanel = undefined;
+        if (ofTheStream || panel === this.streamingPanel) {
+            this.streamingPanel = undefined;
+            this.streamingRequest = undefined;
+        }
 
         panel.webview.html = this.getHtmlForWebview(panel, response);
 
@@ -96,6 +102,8 @@ export class HttpResponseWebview extends BaseWebview {
     }
 
     private streamingPanel: WebviewPanel | undefined;
+    /** The request whose stream `streamingPanel` paints: only it may write there, end it or take it. */
+    private streamingRequest: HttpRequest | undefined;
     /** The beginning of the title of the streaming panel, for the title it keeps when the stream ends without a response. */
     private streamingTitle = '';
 
@@ -123,6 +131,7 @@ export class HttpResponseWebview extends BaseWebview {
     </body>`;
         panel.reveal(column, !this.settings.previewResponsePanelTakeFocus);
         this.streamingPanel = panel;
+        this.streamingRequest = request;
         this.activePanel = panel;
         // The panel may be one that held another response. What it shows now is
         // the stream: the commands of the panel (Copy, Save, HTML Preview) must
@@ -136,8 +145,10 @@ export class HttpResponseWebview extends BaseWebview {
     // JavaScript outside the TypeScript program: nothing type-checks it. They
     // are spelled out rather than written as shorthand so that renaming a
     // variable here cannot silently rename a message key there.
-    public appendChunk(text: string) {
-        this.streamingPanel?.webview.postMessage({ command: 'chunk', text: text });
+    public appendChunk(request: HttpRequest, text: string) {
+        if (request === this.streamingRequest) {
+            this.streamingPanel?.webview.postMessage({ command: 'chunk', text: text });
+        }
     }
 
     /**
@@ -145,12 +156,13 @@ export class HttpResponseWebview extends BaseWebview {
      * arrived stays, with the note under it, and the title says how it ended
      * instead of "streaming…" (#130).
      */
-    public finishStreaming(note: string, ending: 'cancelled' | 'failed') {
+    public finishStreaming(request: HttpRequest, note: string, ending: 'cancelled' | 'failed') {
         const panel = this.streamingPanel;
-        this.streamingPanel = undefined;
-        if (!panel) {
+        if (!panel || request !== this.streamingRequest) {
             return;
         }
+        this.streamingPanel = undefined;
+        this.streamingRequest = undefined;
         panel.title = `${this.streamingTitle} (${ending})`;
         panel.webview.postMessage({ command: 'end', note: note });
     }
@@ -173,6 +185,7 @@ export class HttpResponseWebview extends BaseWebview {
                 // and ending the stream later has nothing to post to (#130).
                 if (panel === this.streamingPanel) {
                     this.streamingPanel = undefined;
+                    this.streamingRequest = undefined;
                 }
                 if (panel === this.activePanel) {
                     this.setPreviewActiveContext(false);

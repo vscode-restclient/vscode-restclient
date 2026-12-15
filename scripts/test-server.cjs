@@ -52,7 +52,7 @@ const s = http.createServer((q, r) => {
       // One event, and the connection is cut, as a network that fails midway.
       r.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
       r.write('data: first\n\n');
-      setTimeout(() => r.socket.destroy(), 400);
+      setTimeout(() => r.socket.destroy(), 1500);
       return;
     }
     if (u.startsWith('/sse')) {
