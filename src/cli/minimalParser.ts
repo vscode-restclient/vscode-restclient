@@ -25,7 +25,12 @@ const METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS', 'TR
 const LINE_BREAKS = new RegExp(String.fromCharCode(13) + '?' + String.fromCharCode(10));
 const FILE_IN_BODY = /^<(@)?\s+(.+?)\s*$/;
 
-export function parseRequests(text: string, base: string, substitute: (t: string) => string = t => t): MinimalRequest {
+/**
+ * `substitute` puts the variables in place in the content of a `<@ file`;
+ * it is told which file, as written in the request, so that it can say so
+ * when something is left.
+ */
+export function parseRequests(text: string, base: string, substitute: (t: string, file: string) => string = t => t): MinimalRequest {
     const lines = text.split(LINE_BREAKS);
     let i = 0;
 
@@ -88,7 +93,7 @@ const typeOf = (headers: Record<string, string>) =>
  * line breaks are CRLF with a trailing one, which is what the server expects in
  * order to read the last boundary.
  */
-function readBody(lines: string[], headers: Record<string, string>, base: string, substitute: (t: string) => string): string | Buffer | undefined {
+function readBody(lines: string[], headers: Record<string, string>, base: string, substitute: (t: string, file: string) => string): string | Buffer | undefined {
     // No files: the text as it is, trimmed.
     if (!lines.some(l => FILE_IN_BODY.test(l))) {
         const text = lines.join('\n').trim();
@@ -107,7 +112,7 @@ function readBody(lines: string[], headers: Record<string, string>, base: string
             if (!fs.existsSync(filePath)) {
                 throw new Error(`body file does not exist: ${m[2]}`);
             }
-            parts.push(m[1] ? Buffer.from(substitute(fs.readFileSync(filePath, 'utf8')), 'utf8') : fs.readFileSync(filePath));
+            parts.push(m[1] ? Buffer.from(substitute(fs.readFileSync(filePath, 'utf8'), m[2]), 'utf8') : fs.readFileSync(filePath));
         } else {
             parts.push(Buffer.from(l, 'utf8'));
         }

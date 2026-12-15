@@ -175,6 +175,36 @@ const r13 = await run([ws, '--json']);
 let d13 = null; try { d13 = JSON.parse(r13.output); } catch { /* below */ }
 ok('WEBSOCKET: greeting, echo of two messages and close on @timeout', r13.exitCode === 0 && d13?.steps?.[0]?.status === 101, (d13?.steps?.[0]?.assertions ?? []).filter(a => !a.passed).map(a => a.assertion + ' -> ' + a.actual).join(' | ') || r13.error.slice(0, 200));
 
+console.log(BR + '== P-140 · a variable left in a <@ file');
+fs.writeFileSync(path.join(tmp, 'p140.json'), '{"who":"{{p140who}}","token":"{{login.response.body.$.token}}","left":"{{p140nobody}}"}');
+const p140 = write('p140.http', [
+  `@host = http://127.0.0.1:${serverPort}`,
+  '@p140who = ana',
+  '',
+  '# @name login',
+  'POST {{host}}/auth',
+  '',
+  '###',
+  '',
+  'POST {{host}}/echo/p140',
+  'Content-Type: application/json',
+  '',
+  '<@ ./p140.json',
+]);
+const r140 = await run([p140, '--json']);
+let d140 = null; try { d140 = JSON.parse(r140.output); } catch { /* below */ }
+ok('it is not sent: ERROR, exit code 1, and the file and the name in the error', r140.exitCode === 1 && d140?.steps?.[1]?.status === undefined
+  && /p140\.json: unresolved variable: p140nobody/.test(d140?.steps?.[1]?.error ?? ''), d140?.steps?.[1]?.error ?? r140.output.slice(0, 200));
+ok('a file variable and the response of a request before it resolve in the file, as in the request', !(d140?.steps?.[1]?.error ?? '').includes('p140who') && !(d140?.steps?.[1]?.error ?? '').includes('login.'));
+fs.writeFileSync(path.join(tmp, 'p140.json'), '{"who":"{{p140who}}","token":"{{login.response.body.$.token}}"}');
+const r140b = await run([p140, '--json']);
+let d140b = null; try { d140b = JSON.parse(r140b.output); } catch { /* below */ }
+ok('with everything defined it is sent, the values in place', r140b.exitCode === 0 && (d140b?.steps?.[1]?.body ?? '').includes('{\\"who\\":\\"ana\\",\\"token\\":\\"tok-123\\"}'), (d140b?.steps?.[1]?.body ?? r140b.output).slice(0, 200));
+const p140allowed = write('p140-allowed.http', ['# @allow-unresolved', `POST http://127.0.0.1:${serverPort}/echo/p140`, '', '<@ ./p140.json']);
+const r140c = await run([p140allowed, '--json']);
+let d140c = null; try { d140c = JSON.parse(r140c.output); } catch { /* below */ }
+ok('with # @allow-unresolved the text goes as it is', r140c.exitCode === 0 && (d140c?.steps?.[0]?.body ?? '').includes('{{login.response.body.$.token}}'), (d140c?.steps?.[0]?.body ?? r140c.output).slice(0, 200));
+
 console.log(BR + '== multipart with a file, pasted cURL and --junit');
 fs.writeFileSync(path.join(tmp, 'adjunto.txt'), 'attachment content {{host}}');
 const multi = write('multi.http', [

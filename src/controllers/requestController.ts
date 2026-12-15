@@ -103,6 +103,12 @@ export class RequestController {
             return;
         }
 
+        const inFiles = await this.unresolvedInFilesRefusal(httpRequest, metadatas, document);
+        if (inFiles) {
+            window.showErrorMessage(inFiles);
+            return;
+        }
+
         if (httpRequest.method === 'WEBSOCKET') {
             await this.runWebSocket(httpRequest, settings, document, { assertions, captures, captureScope });
             return;
@@ -160,6 +166,10 @@ export class RequestController {
         }
         const settings: IRestClientSettings = new RestClientSettings(new RequestSettings(metadatas));
         const httpRequest = await RequestParserFactory.createRequestParser(text, settings).parseHttpRequest(name);
+        const inFiles = await this.unresolvedInFilesRefusal(httpRequest, metadatas, document);
+        if (inFiles) {
+            throw new Error(inFiles);
+        }
         const response = httpRequest.method === 'WEBSOCKET'
             ? await this.runWebSocket(httpRequest, settings, document, { assertions, captures, captureScope })
             : await this.runCore(httpRequest, settings, document, { assertions, captures, captureScope });
@@ -187,6 +197,26 @@ export class RequestController {
         const reasons = await Promise.all(names.map(async name => `${name} (${await VariableProcessor.explain(name, document)
             ?? (setTargets.has(name) ? l10n.t('taken by a "# @set" line: send that request first, with this environment selected') : l10n.t('not defined'))})`));
         return l10n.t('Not sent, unresolved: {0}. Fix it, or add "# @allow-unresolved" to the request to send the text as it is.', reasons.join('; '));
+    }
+
+    /**
+     * The same, for a `<@ file` of the body (#140): its variables are put in
+     * place when the request is parsed, after the check above, and what was
+     * left went out as `{{name}}`.
+     */
+    private async unresolvedInFilesRefusal(request: HttpRequest, metadatas: Map<RequestMetadata, string | undefined>, document: TextDocument | undefined): Promise<string | undefined> {
+        if (request.unresolvedInFiles.length === 0 || metadatas.has(RequestMetadata.AllowUnresolved)) {
+            return undefined;
+        }
+        // Nothing will read the body that was being prepared.
+        (request.body as { destroy?: () => void } | undefined)?.destroy?.();
+        const setTargets = setTargetsOf(document);
+        const files = await Promise.all(request.unresolvedInFiles.map(async ({ file, names }) => {
+            const reasons = await Promise.all(names.map(async name => `${name} (${await VariableProcessor.explain(name, document)
+                ?? (setTargets.has(name) ? l10n.t('taken by a "# @set" line: send that request first, with this environment selected') : l10n.t('not defined'))})`));
+            return l10n.t('{0} in {1}', reasons.join('; '), file);
+        }));
+        return l10n.t('Not sent, unresolved: {0}. Fix it, or add "# @allow-unresolved" to the request to send the text as it is.', files.join('; '));
     }
 
     public async rerun() {

@@ -27,7 +27,7 @@ import { checkAssertions, readAssertions, AssertionResult, valueFor } from '../c
 import { isEventStream } from '../core/sse';
 import { talk, bodyMessages, DEFAULT_LISTEN_MS } from '../core/websocket';
 import { toJunit } from '../core/junit';
-import { blockingUnresolved, fileVariableValue, unresolvedSummary } from '../core/variables';
+import { allowsUnresolved, blockingUnresolved, fileVariableValue, unresolvedSummary, variableReferences } from '../core/variables';
 import { applyCaptures, captureFailures, capturesOf, CaptureStore } from '../core/captures';
 
 export interface Options {
@@ -309,16 +309,20 @@ export async function execute(options: Options, output: (line: string) => void):
     // What the named requests have already returned, so they can be chained.
     const previous = new Map<string, { body: string; headers: Record<string, string | undefined>; status: number }>();
 
+    // A file variable may hold another reference (`@token = {{login.response.body.$.token}}`):
+    // the ones a text uses are expanded first, each once, as the editor does.
+    // A value `# @set` took came from a server: it goes as it is, never expanded.
+    const resolveText = (written: string): string => {
+        const literal = new Set([...captured.keys()].filter(k => !Object.prototype.hasOwnProperty.call(fromText, k)));
+        const expanded = expandVariables(written, variables(), previous, options.secrets, literal);
+        return substitute(written, expanded, options.secrets, previous);
+    };
+
     const steps = await runSequence(blocks, {
         continueOnFailure: options.continueOnFailure,
         resolve: async (b: Block) => {
             const real = resolveRun(b, text, imported);
-            // A file variable may hold another reference (`@token = {{login.response.body.$.token}}`):
-            // the ones this block uses are expanded first, each once, as the editor does.
-            // A value `# @set` took came from a server: it goes as it is, never expanded.
-            const literal = new Set([...captured.keys()].filter(k => !Object.prototype.hasOwnProperty.call(fromText, k)));
-            const expanded = expandVariables(real.text, variables(), previous, options.secrets, literal);
-            const resolved = substitute(real.text, expanded, options.secrets, previous);
+            const resolved = resolveText(real.text);
             // What is still {{…}} now is a mistake, not a value: say which, do not send.
             const left = blockingUnresolved(resolved);
             if (left.length > 0) {
@@ -327,7 +331,17 @@ export async function execute(options: Options, output: (line: string) => void):
             return { ...real, text: resolved, captures: capturesOf(b.text, real.text) };
         },
         send: async (b: Block) => {
-            const request = parseRequests(b.text, root, t => substitute(t, variables(), options.secrets));
+            // The content of a `<@ file` resolves as the request does, and what it leaves is
+            // refused the same way (#140): it used to go out as `{{name}}`.
+            const allowed = allowsUnresolved(b.text);
+            const request = parseRequests(b.text, root, (content, file) => {
+                const resolved = resolveText(content);
+                const left = allowed ? [] : variableReferences(resolved);
+                if (left.length > 0) {
+                    throw new Error(`${file}: ${unresolvedHint(left)}`);
+                }
+                return resolved;
+            });
             const timeout = blockTimeout(b.text);
             const result = request.method === 'WEBSOCKET'
                 ? await sendWebSocket(request, timeout ?? DEFAULT_LISTEN_MS)
