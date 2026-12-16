@@ -163,94 +163,142 @@
     "metadata": {
       "patterns": [
         {
-          "match": "^\\s*\\#{1,}\\s+(?:((@)name)\\s+([^\\s\\.]+))\\s*$",
+          "match": "(?i)^\\s*(#|\\/\\/)\\s*((@)name)(?:\\s+([^\\s.]+))?\\s*$",
+          "name": "meta.directive.http",
           "captures": {
             "1": {
-              "name": "entity.other.attribute-name"
+              "name": "punctuation.definition.comment.http"
             },
             "2": {
-              "name": "punctuation.definition.block.tag.metadata"
+              "name": "entity.other.attribute-name"
             },
             "3": {
-              "name": "entity.name.type.http"
-            }
-          },
-          "name": "comment.line.sharp.http"
-        },
-        {
-          "match": "^\\s*\\/{2,}\\s+(?:((@)name)\\s+([^\\s\\.]+))\\s*$",
-          "captures": {
-            "1": {
-              "name": "entity.other.attribute-name"
-            },
-            "2": {
               "name": "punctuation.definition.block.tag.metadata"
-            },
-            "3": {
-              "name": "entity.name.type.http"
-            }
-          },
-          "name": "comment.line.double-slash.http"
-        },
-        {
-          "match": "^\\s*\\#{1,}\\s+((@)note)\\s*$",
-          "captures": {
-            "1": {
-              "name": "entity.other.attribute-name"
-            },
-            "2": {
-              "name": "punctuation.definition.block.tag.metadata"
-            }
-          },
-          "name": "comment.line.sharp.http"
-        },
-        {
-          "match": "^\\s*\\/{2,}\\s+((@)note)\\s*$",
-          "captures": {
-            "1": {
-              "name": "entity.other.attribute-name"
-            },
-            "2": {
-              "name": "punctuation.definition.block.tag.metadata"
-            }
-          },
-          "name": "comment.line.double-slash.http"
-        },
-        {
-          "match": "^\\s*\\#{1,}\\s+(?:((@)prompt)\\s+([^\\s]+)(?:\\s+(.*?))?\\s*)$",
-          "captures": {
-            "1": {
-              "name": "entity.other.attribute-name"
-            },
-            "2": {
-              "name": "punctuation.definition.block.tag.metadata"
-            },
-            "3": {
-              "name": "variable.other.http"
             },
             "4": {
-              "name": "string.other.http"
+              "name": "entity.name.type.http"
             }
-          },
-          "name": "comment.line.sharp.http"
+          }
         },
         {
-          "match": "^\\s*\\/{2,}\\s+(?:((@)prompt)\\s+([^\\s]+)(?:\\s+(.*?))?\\s*)$",
+          "match": "(?i)^\\s*(#|\\/\\/)\\s*((@)(?:no-redirect|no-cookie-jar|allow-unresolved))\\s*$",
+          "name": "meta.directive.http",
           "captures": {
             "1": {
-              "name": "entity.other.attribute-name"
+              "name": "punctuation.definition.comment.http"
             },
             "2": {
-              "name": "punctuation.definition.block.tag.metadata"
+              "name": "entity.other.attribute-name"
             },
             "3": {
-              "name": "variable.other.http"
+              "name": "punctuation.definition.block.tag.metadata"
+            }
+          }
+        },
+        {
+          "match": "(?i)^\\s*(#|\\/\\/)\\s*((@)timeout)(?:\\s+(\\d+))?\\s*$",
+          "name": "meta.directive.http",
+          "captures": {
+            "1": {
+              "name": "punctuation.definition.comment.http"
+            },
+            "2": {
+              "name": "entity.other.attribute-name"
+            },
+            "3": {
+              "name": "punctuation.definition.block.tag.metadata"
             },
             "4": {
+              "name": "constant.numeric.http"
+            }
+          }
+        },
+        {
+          "match": "(?i)^\\s*(#|\\/\\/)\\s*((@)(?:note|title))(\\s.*)?$",
+          "name": "meta.directive.http",
+          "captures": {
+            "1": {
+              "name": "punctuation.definition.comment.http"
+            },
+            "2": {
+              "name": "entity.other.attribute-name"
+            },
+            "3": {
+              "name": "punctuation.definition.block.tag.metadata"
+            },
+            "4": {
+              "name": "comment.line.http"
+            }
+          }
+        },
+        {
+          "match": "(?i)^\\s*(#|\\/\\/)\\s*((@)prompt)(?:\\s+(\\S+)(\\s.*)?)?\\s*$",
+          "name": "meta.directive.http",
+          "captures": {
+            "1": {
+              "name": "punctuation.definition.comment.http"
+            },
+            "2": {
+              "name": "entity.other.attribute-name"
+            },
+            "3": {
+              "name": "punctuation.definition.block.tag.metadata"
+            },
+            "4": {
+              "name": "variable.other.http"
+            },
+            "5": {
+              "name": "comment.line.http"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(#|\\/\\/)\\s*((@)set)(?=\\s|$)(?:\\s+([^\\s=]+))?(?:\\s*(=)\\s*(.*?))?\\s*$",
+          "name": "meta.directive.http",
+          "captures": {
+            "1": {
+              "name": "punctuation.definition.comment.http"
+            },
+            "2": {
+              "name": "entity.other.attribute-name"
+            },
+            "3": {
+              "name": "punctuation.definition.block.tag.metadata"
+            },
+            "4": {
+              "name": "variable.other.http"
+            },
+            "5": {
+              "name": "keyword.operator.assignment.http"
+            },
+            "6": {
               "name": "string.other.http"
             }
-          },
-          "name": "comment.line.double-slash.http"
+          }
+        },
+        {
+          "match": "^\\s*(#|\\/\\/)\\s*((@)assert)(?=\\s|$)(?:\\s+(\\S+)(?:\\s+(\\S+)(?:\\s+(.*?))?)?)?\\s*$",
+          "name": "meta.directive.http",
+          "captures": {
+            "1": {
+              "name": "punctuation.definition.comment.http"
+            },
+            "2": {
+              "name": "entity.other.attribute-name"
+            },
+            "3": {
+              "name": "punctuation.definition.block.tag.metadata"
+            },
+            "4": {
+              "name": "variable.other.http"
+            },
+            "5": {
+              "name": "keyword.operator.http"
+            },
+            "6": {
+              "name": "string.other.http"
+            }
+          }
         }
       ]
     },
