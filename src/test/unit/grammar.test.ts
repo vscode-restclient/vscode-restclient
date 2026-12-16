@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
+import { DIRECTIVE_NAMES, DIRECTIVE_SNIPPETS } from '../../providers/directiveCompletion';
 
 // The grammar's regexes are Oniguruma, but the ones below use nothing JavaScript
 // lacks, so they are compiled as they are written in the JSON (a leading `(?i)`
@@ -9,31 +10,64 @@ import * as path from 'path';
 const grammar = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../syntaxes/http.tmLanguage.json'), 'utf8'));
 
 const compile = (source: string): RegExp =>
-    source.startsWith('(?i)') ? new RegExp(source.slice(4), 'i') : new RegExp(source);
+    source.startsWith('(?i)') ? new RegExp(source.slice(4), 'id') : new RegExp(source, 'd');
 
 const topLevel = (name: string): RegExp =>
     compile(grammar.patterns.find((p: { name?: string }) => p.name === name).match);
 
-// The first metadata pattern that matches wins, as in TextMate; undefined means
-// the line falls through to #comments and loses its highlighting.
-const metadata = (line: string): RegExpMatchArray | undefined => {
+interface Token { text: string; scopes: string[]; }
+
+// A directive line cut into tokens, each with its scopes from the outermost in:
+// the pattern's name, then its captures. The first metadata pattern that
+// matches wins, as in TextMate; undefined means the line falls through to
+// #comments and is a comment from end to end.
+const directive = (line: string): Token[] | undefined => {
     for (const pattern of grammar.repository.metadata.patterns) {
-        const m = line.match(compile(pattern.match));
-        if (m) { return m; }
+        // `indices` comes with the `d` flag (ES2022); the extension's tsconfig stops at ES2019.
+        const m = compile(pattern.match).exec(line) as (RegExpExecArray & { indices?: ([number, number] | undefined)[] }) | null;
+        if (!m) { continue; }
+        const scopes: string[][] = [...line].map(() => pattern.name ? [pattern.name] : []);
+        // Capture numbers grow from the outside in, so their order is nesting order.
+        for (const [index, capture] of Object.entries<{ name: string }>(pattern.captures ?? {})) {
+            const span = m.indices?.[Number(index)];
+            for (let i = span?.[0] ?? 0; i < (span?.[1] ?? 0); i++) { scopes[i].push(capture.name); }
+        }
+        const tokens: Token[] = [];
+        scopes.forEach((s, i) => {
+            const last = tokens[tokens.length - 1];
+            if (last && last.scopes.join() === s.join()) { last.text += line[i]; } else { tokens.push({ text: line[i], scopes: s }); }
+        });
+        return tokens;
     }
     return undefined;
 };
 
+/** The text that carries this scope, trimmed. */
+const scoped = (line: string, scope: string): string | undefined =>
+    directive(line)?.filter(t => t.scopes.includes(scope)).map(t => t.text).join('').trim();
+
+// How VS Code tells a comment from code, which decides whether the list of
+// suggestions opens while typing (`editor.quickSuggestions`, `comments` false
+// for http): the innermost scope that names one of these kinds wins, and a
+// token none of them names is code.
+const isComment = (token: Token): boolean =>
+    [...token.scopes].reverse().find(s => /\b(comment|string|regex|meta\.embedded)\b/.test(s))?.startsWith('comment') ?? false;
+
+/** A line as accepting the directive's snippet writes it, its placeholders filled with their defaults. */
+const written = (snippet: string): string => '# @' + snippet
+    .replace(/\$\{\d+:([^}]*)\}/g, '$1')
+    .replace(/\$\{\d+\|([^,|]*)[^}]*\}/g, '$1')
+    .replace(/\$\d+/g, '');
+
 describe('Syntax highlighting grammar', () => {
     it('P-103 · highlights metadata, request, response and header lines despite surrounding whitespace', () => {
-        for (const line of ['# @name Nom', '# @name Nom ', '# @name Nom\t', '// @name Nom  ', '  ## @name Nom ']) {
-            assert.strictEqual(metadata(line)?.[3], 'Nom', JSON.stringify(line));
+        for (const line of ['# @name Nom', '# @name Nom ', '# @name Nom\t', '// @name Nom  ', '  # @name Nom ']) {
+            assert.strictEqual(scoped(line, 'entity.name.type.http'), 'Nom', JSON.stringify(line));
         }
-        assert.ok(metadata('# @note '), '# @note with a trailing blank');
-        const prompt = metadata('# @prompt token Your API token ');
-        assert.strictEqual(prompt?.[3], 'token');
-        assert.strictEqual(prompt?.[4], 'Your API token');
-        assert.strictEqual(metadata('// @prompt token ')?.[3], 'token');
+        assert.ok(directive('# @note '), '# @note with a trailing blank');
+        assert.strictEqual(scoped('# @prompt token Your API token ', 'variable.other.http'), 'token');
+        assert.strictEqual(scoped('# @prompt token Your API token ', 'comment.line.http'), 'Your API token');
+        assert.strictEqual(scoped('// @prompt token ', 'variable.other.http'), 'token');
 
         const request = compile(grammar.repository['request-line'].match);
         for (const line of ['GET https://example.com/a HTTP/1.1', 'GET https://example.com/a HTTP/1.1 ', '  GET https://example.com/a HTTP/1.1']) {
@@ -55,6 +89,35 @@ describe('Syntax highlighting grammar', () => {
             const m = line.match(header);
             assert.strictEqual(m?.[1], 'Content-Type', JSON.stringify(line));
             assert.strictEqual(m?.[3], 'application/json', JSON.stringify(line));
+        }
+    });
+
+    it('P-142 · a directive line is code, so suggestions open on it, but its free text stays a comment', () => {
+        // Every directive the completion proposes, as its snippet writes it, plus
+        // the free texts and the lines as they are while still being typed.
+        const lines = [
+            ...DIRECTIVE_NAMES.map(name => written(DIRECTIVE_SNIPPETS[name])),
+            '# @title List the invoices', '// @note Delete everything?', '# @prompt token Your API token',
+            '# @set ', '# @set to', '# @set token = resp', '# @assert status con', '#@timeout 5000', '# @Name login',
+        ];
+        const freeText = new Set(['List the invoices', 'Delete everything?', 'Your API token', 'label', 'description']);
+        for (const line of lines) {
+            const tokens = directive(line);
+            assert.ok(tokens, `${JSON.stringify(line)} is highlighted as a directive`);
+            const comments = tokens.filter(isComment).map(t => t.text.trim()).filter(text => text !== '');
+            assert.deepStrictEqual(comments.filter(text => !freeText.has(text)), [], `only free text is a comment in ${JSON.stringify(line)}`);
+            // The `#` or `//` is painted as a comment by its punctuation scope, without being one.
+            assert.ok(tokens[0].text.trim() === '#' || tokens[0].text.trim() === '//', JSON.stringify(line));
+            assert.ok(tokens[0].scopes.includes('punctuation.definition.comment.http'), JSON.stringify(line));
+        }
+        for (const line of ['# @title List the invoices', '// @note Delete everything?', '# @prompt token Your API token']) {
+            const text = directive(line)!.filter(isComment).map(t => t.text).join('').trim();
+            assert.ok(freeText.has(text), `the free text of ${JSON.stringify(line)} is a comment`);
+        }
+        // What the extension does not read stays a plain comment.
+        // `##` and `///` are comments to the parser: it reads one `#` or exactly `//`.
+        for (const line of ['# @settings', '# @SET token = response.body.$.id', '# @unknown', '# a comment', '## @name Nom', '/// @name Nom', '### @title Label']) {
+            assert.strictEqual(directive(line), undefined, JSON.stringify(line));
         }
     });
 });
