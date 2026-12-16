@@ -19,7 +19,9 @@ export class FileVariableReferencesCodeLensProvider implements CodeLensProvider 
         for (let [blockStart, blockEnd] of requestRanges) {
             for (; blockStart <= blockEnd; blockStart++) {
                 const line = lines[blockStart];
-                if (Selector.isCommentLine(line)) {
+                // Blank lines and imports may sit between definitions: only the
+                // request line ends the run of file variables.
+                if (Selector.isCommentLine(line) || Selector.isEmptyLine(line) || Selector.isImportLine(line)) {
                     continue;
                 } else if (!Selector.isFileVariableDefinitionLine(line)) {
                     break;
