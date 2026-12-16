@@ -3,7 +3,7 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [3.0.2](https://github.com/vscode-restclient/vscode-restclient/compare/v3.0.1...v3.0.2) (2026-12-15)
+## [3.0.2](https://github.com/vscode-restclient/vscode-restclient/compare/v3.0.1...v3.0.2) (2026-12-16)
 
 
 ### Bug Fixes
@@ -13,6 +13,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 * showing a variable, the outline, or a request that does not use a token no longer signs in ([#149](https://github.com/vscode-restclient/vscode-restclient/issues/149)) ([6eabe1f](https://github.com/vscode-restclient/vscode-restclient/commit/6eabe1f895e8b076c7a4fcc6779085096a64024e))
 * the GitHub Action and the workflows run on maintained actions instead of those on Node 20, and Dependabot keeps them so ([#150](https://github.com/vscode-restclient/vscode-restclient/issues/150)) ([4a7dae9](https://github.com/vscode-restclient/vscode-restclient/commit/4a7dae988c9c7de67fdd624098e5921af13ee40c))
 * the OIDC sign-in no longer waits for ever when the callback cannot arrive ([#148](https://github.com/vscode-restclient/vscode-restclient/issues/148)) ([7b4a436](https://github.com/vscode-restclient/vscode-restclient/commit/7b4a43653214072c671c13ccc1b43acc385fb3c6))
+
+### Changes in behaviour
+
+* A body file given with `<@` whose `{{…}}` do not resolve is now refused, as the text of a request is. A file that is a template for the server goes with `<`, which sends it untouched.
+* `{{$oidcAccessToken}}` with a `callbackDomain` that has no certificate in `rest-client.oidcCertificates` now stops before the browser is opened, instead of waiting for a callback over plain HTTP that could not arrive.
 
 ## [3.0.1](https://github.com/vscode-restclient/vscode-restclient/compare/v3.0.0...v3.0.1) (2026-12-15)
 
