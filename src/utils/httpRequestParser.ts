@@ -86,7 +86,8 @@ export class HttpRequestParser implements RequestParser {
         removeHeader(headers, 'content-length');
 
         // check request type
-        const isGraphQlRequest = getHeader(headers, 'X-Request-Type') === 'GraphQL'.toLowerCase();
+        // The value in any case: the guide writes `GraphQL`, and older files `graphql`.
+        const isGraphQlRequest = String(getHeader(headers, 'X-Request-Type') ?? '').toLowerCase() === 'graphql';
         if (isGraphQlRequest) {
             removeHeader(headers, 'X-Request-Type');
 
