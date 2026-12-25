@@ -129,7 +129,10 @@ export class HttpRequestParser implements RequestParser {
 
         const request = new HttpRequest(requestLine.method, requestLine.url, headers, body, bodyLines.join(EOL), name);
         request.unresolvedInFiles = this.unresolvedInFiles;
-        request.writtenText = this.requestRawText;
+        if (isGraphQlRequest) {
+            // As written, not parsed: a `< file` stays the line that names it, like the body in `rawBody`.
+            request.graphQlVariables = variableLines.join(EOL).trim();
+        }
         if (body && typeof body !== 'string' && bodyLines.length === 1 && !MimeUtility.isMultiPartFormData(contentTypeHeader)) {
             const file = this.inputFileSyntax.exec(bodyLines[0])?.groups;
             if (file && !file.processVariables) {

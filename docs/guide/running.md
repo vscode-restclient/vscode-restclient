@@ -43,7 +43,7 @@ Sometimes you may want to refresh the API response, now you could do it simply u
 ![request-history](https://raw.githubusercontent.com/Huachao/vscode-restclient/master/images/request-history.png)
 Every time you send an http request, the request details, including method, url, headers, and body, are saved into a file for future reference. To access this content, you can use the shortcut `Ctrl+Alt+H`(`Cmd+Alt+H` for macOS), or press `F1` and then select/type `Rest Client: Request History`. This will allow you to view the last **50** request items in time reversing order, displaying the method, url, and request time for each one. After specified request history item is selected, the request details would be displayed in a temp file, you can view the request details or follow previous step to trigger the request again.
 
-The request is kept as you wrote it, with its variables already replaced by their values, so it sends the same thing again: a [GraphQL request](requests.md) comes back with its `X-Request-Type` header and its variables. Comments and `# @` directives are not kept.
+What is kept is what was sent: the whole address, the headers, default headers included, and the body, all with their variables already replaced by their values. That includes any secret among them, such as a token in `Authorization` or a password in the body or in the variables of a GraphQL request. A [GraphQL request](requests.md) opens again with its `X-Request-Type` header and its variables. Comments and `# @` directives are not kept.
 
 You can also clear request history by pressing `F1` and then selecting/typing `Rest Client: Clear Request History`.
 
