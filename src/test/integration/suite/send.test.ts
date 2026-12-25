@@ -78,6 +78,20 @@ describe('Rest Client · real requests', () => {
       assert.ok(t.includes('[  con espacios  ]<'), `the double quotes or the blanks were not handled:\n${t.slice(0, 600)}`);
     });
 
+    for (const written of ['GraphQL', 'graphql', 'GRAPHQL']) {
+      it(`P-154 · X-Request-Type: ${written} sends the query as GraphQL`, async () => {
+        const mark = `/graphql-${written}`;
+        const t = await send(
+          `POST ${BASE}${mark}\nContent-Type: application/json\nX-Request-Type: ${written}\n\nquery Item($id: ID) { item(id: $id) { name } }\n\n{ "id": 7 }\n`,
+          mark,
+        );
+        // The echo shows the body as a JSON string, so its quotes come escaped.
+        assert.ok(t.includes('\\"query\\":\\"query Item'), `the query was not wrapped:\n${t.slice(0, 600)}`);
+        assert.ok(t.includes('\\"operationName\\":\\"Item\\"'), `no operation name:\n${t.slice(0, 600)}`);
+        assert.ok(t.includes('\\"variables\\":{\\"id\\":7}'), `the variables were not parsed:\n${t.slice(0, 600)}`);
+      });
+    }
+
     it('P-08 · several requests separated by ###, the one under the cursor is sent', async () => {
       const t = await send(`GET ${BASE}/primera\n\n###\n\nGET ${BASE}/segunda\n`, '/primera');
       assert.ok(t.includes('/primera'), 'the request under the cursor must be the one sent');
