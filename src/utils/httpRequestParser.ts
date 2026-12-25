@@ -11,6 +11,7 @@ import { MimeUtility } from './mimeUtility';
 import { getContentType, getHeader, removeHeader } from './misc';
 import { parseRequestHeaders, resolveRequestBodyPath } from './requestParserUtil';
 import { convertStreamToString } from './streamUtility';
+import { VariableProcessor } from "./variableProcessor";
 
 const CombinedStream = require('combined-stream');
 const encodeurl = require('encodeurl');
@@ -218,9 +219,6 @@ export class HttpRequestParser implements RequestParser {
                             if (groupsValues.processVariables) {
                                 const buffer = await fs.readFile(fileAbsolutePath);
                                 const fileContent = buffer.toString((groupsValues.encoding || this.defaultFileEncoding) as BufferEncoding);
-                                // Loaded here: `vscode` exists only in the editor, and a parser that never reads a `<@ file` does not need it.
-                                // eslint-disable-next-line @typescript-eslint/no-var-requires
-                                const { VariableProcessor } = require('./variableProcessor') as typeof import('./variableProcessor');
                                 const resolvedContent = await VariableProcessor.processRawRequest(fileContent, this.resolvedVariables);
                                 // The text of the request was checked before it was parsed; the file is read only now.
                                 const names = variableReferences(resolvedContent);
