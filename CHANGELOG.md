@@ -12,6 +12,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 * **deps:** sanitize-html 2.19.0 and domutils 4.1.2, for the advisories published this week ([#156](https://github.com/vscode-restclient/vscode-restclient/issues/156)) ([0925065](https://github.com/vscode-restclient/vscode-restclient/commit/092506511b8432a8b50435d92b5f457f0df063ea))
 * X-Request-Type: GraphQL, as the guide writes it, sends the request as GraphQL again ([#159](https://github.com/vscode-restclient/vscode-restclient/issues/159)) ([0ac276a](https://github.com/vscode-restclient/vscode-restclient/commit/0ac276a64f3cd1c61b96d8c6bfd93cc3ca2cfcf8))
 
+### Changes in behaviour
+
+* `X-Request-Type: GraphQL` is now recognised however it is written, as the guide says. A request that kept that header and wrapped the query by hand in `{"query": …}`, to get round the bug, is now wrapped twice: remove the header, or write the query as it is.
+* The request history now keeps the variables of a GraphQL request, with their values, as it already kept the headers and the body. That is what lets it open the request again as GraphQL.
+
 ## [3.0.2](https://github.com/vscode-restclient/vscode-restclient/compare/v3.0.1...v3.0.2) (2026-12-16)
 
 
