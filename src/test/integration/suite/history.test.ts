@@ -34,6 +34,8 @@ describe('Rest Client · a request opened again from the history', () => {
   const historyFile = () => path.join(home, 'history.json');
   const originalShowQuickPick = vscode.window.showQuickPick;
   let offered: string[] = [];
+  /** What the runner or another suite had set, to leave it as it was. */
+  let defaultHeadersBefore: unknown;
 
   /** View Request History, taking the first entry, which is the latest. Returns the document it opens. */
   async function reopenLatest(): Promise<vscode.TextDocument> {
@@ -72,14 +74,18 @@ describe('Rest Client · a request opened again from the history', () => {
     assert.ok(home, 'the runner sets VSC_REST_CLIENT_HOME');
     await vscode.extensions.getExtension('vscode-restclient.restclient')!.activate();
     await setting('dataLocation', undefined);
+    defaultHeadersBefore = vscode.workspace.getConfiguration('rest-client').inspect('defaultHeaders')?.globalValue;
     await setting('previewResponseInUntitledDocument', true);
     await setting('previewResponsePanelTakeFocus', false);
   });
 
   after(async () => {
     (vscode.window as { showQuickPick: unknown }).showQuickPick = originalShowQuickPick;
-    await setting('defaultHeaders', undefined);
+    await setting('defaultHeaders', defaultHeadersBefore);
     await setting('previewResponsePanelTakeFocus', undefined);
+    // The request the history opens is a file in the temporary folder. Left as
+    // the active document, the next suite would look for its environments there.
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   });
 
   it('P-155 · a GraphQL request keeps its header and its variables, and sends the same thing again', async () => {
@@ -112,6 +118,8 @@ describe('Rest Client · a request opened again from the history', () => {
     const editor = await vscode.window.showTextDocument(reopened, { preview: false });
     const at = text.indexOf('p155-first');
     await editor.edit((edit) => edit.replace(new vscode.Range(reopened.positionAt(at), reopened.positionAt(at + 'p155-first'.length)), 'p155-again'));
+    // Saved: a file left with changes would ask before closing, and the suite closes its editors at the end.
+    await reopened.save();
     const again = await send(reopened, 'p155-again');
     assert.ok(again.includes('\\"query\\":\\"query Item($id: ID) { item(id: $id) { name } }\\"'), `the query was not wrapped the second time:\n${again.slice(0, 600)}`);
     assert.ok(again.includes('\\"operationName\\":\\"Item\\"'), again.slice(0, 600));
