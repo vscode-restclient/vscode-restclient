@@ -3,6 +3,15 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.3](https://github.com/vscode-restclient/vscode-restclient/compare/v3.0.2...v3.0.3) (2026-12-25)
+
+
+### Bug Fixes
+
+* a GraphQL request opened again from the history keeps its header and its variables ([#157](https://github.com/vscode-restclient/vscode-restclient/issues/157)) ([5c87c03](https://github.com/vscode-restclient/vscode-restclient/commit/5c87c0389732fcb47a159ec6855b1a2eb45d55a9))
+* **deps:** sanitize-html 2.19.0 and domutils 4.1.2, for the advisories published this week ([#156](https://github.com/vscode-restclient/vscode-restclient/issues/156)) ([0925065](https://github.com/vscode-restclient/vscode-restclient/commit/092506511b8432a8b50435d92b5f457f0df063ea))
+* X-Request-Type: GraphQL, as the guide writes it, sends the request as GraphQL again ([#159](https://github.com/vscode-restclient/vscode-restclient/issues/159)) ([0ac276a](https://github.com/vscode-restclient/vscode-restclient/commit/0ac276a64f3cd1c61b96d8c6bfd93cc3ca2cfcf8))
+
 ## [3.0.2](https://github.com/vscode-restclient/vscode-restclient/compare/v3.0.1...v3.0.2) (2026-12-16)
 
 
