@@ -1,11 +1,10 @@
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import * as fs from 'fs-extra';
-import { EOL, tmpdir } from 'os';
+import { tmpdir } from 'os';
 import * as path from 'path';
 import { l10n, QuickPickItem, window, workspace } from 'vscode';
 import { HistoricalHttpRequest } from '../models/httpRequest';
-import { formatHeaders } from '../utils/misc';
 import { UserDataManager } from '../utils/userDataManager';
 
 dayjs.extend(relativeTime);
@@ -59,12 +58,7 @@ export class HistoryController {
 
     private async createRequestInTempFile(request: HistoricalHttpRequest): Promise<string> {
         const file = await this.createTempFile();
-        let output = `${request.method.toUpperCase()} ${request.url}${EOL}`;
-        output += formatHeaders(request.headers);
-        if (request.body) {
-            output += `${EOL}${request.body}`;
-        }
-        await fs.writeFile(file, output);
+        await fs.writeFile(file, HistoricalHttpRequest.toHttpText(request));
         return file;
     }
 
