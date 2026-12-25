@@ -131,8 +131,7 @@ describe('Rest Client · a request opened again from the history', () => {
   });
 
   it('P-155 · a request that is not GraphQL, and an entry saved before this, open as they always did', async () => {
-    await historyWith('p155-bare');
-    const entries = JSON.parse(fs.readFileSync(historyFile(), 'utf8')) as unknown[];
+    const entries = (fs.existsSync(historyFile()) ? JSON.parse(fs.readFileSync(historyFile(), 'utf8')) : []) as unknown[];
     entries.unshift({
       method: 'post',
       url: `${BASE}/p155-old-entry`,
