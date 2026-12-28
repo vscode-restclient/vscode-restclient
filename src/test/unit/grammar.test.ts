@@ -18,7 +18,8 @@ const topLevel = (name: string): RegExp =>
 interface Token { text: string; scopes: string[]; }
 
 // A directive line cut into tokens, each with its scopes from the outermost in:
-// the pattern's name, then its captures. The first metadata pattern that
+// the pattern's name, then its captures (a name may hold several scopes, separated
+// by blanks). The first metadata pattern that
 // matches wins, as in TextMate; undefined means the line falls through to
 // #comments and is a comment from end to end.
 const directive = (line: string): Token[] | undefined => {
@@ -30,7 +31,7 @@ const directive = (line: string): Token[] | undefined => {
         // Capture numbers grow from the outside in, so their order is nesting order.
         for (const [index, capture] of Object.entries<{ name: string }>(pattern.captures ?? {})) {
             const span = m.indices?.[Number(index)];
-            for (let i = span?.[0] ?? 0; i < (span?.[1] ?? 0); i++) { scopes[i].push(capture.name); }
+            for (let i = span?.[0] ?? 0; i < (span?.[1] ?? 0); i++) { scopes[i].push(...capture.name.split(' ')); }
         }
         const tokens: Token[] = [];
         scopes.forEach((s, i) => {
@@ -49,9 +50,14 @@ const scoped = (line: string, scope: string): string | undefined =>
 // How VS Code tells a comment from code, which decides whether the list of
 // suggestions opens while typing (`editor.quickSuggestions`, `comments` false
 // for http): the innermost scope that names one of these kinds wins, and a
-// token none of them names is code.
+// token none of them names is code. The word counts wherever it stands in the
+// scope, so `punctuation.definition.comment` is a comment too.
 const isComment = (token: Token): boolean =>
-    [...token.scopes].reverse().find(s => /\b(comment|string|regex|meta\.embedded)\b/.test(s))?.startsWith('comment') ?? false;
+    [...token.scopes].reverse().map(s => /\b(comment|string|regex|meta\.embedded)\b/.exec(s)?.[1]).find(kind => kind) === 'comment';
+
+/** What a directive line holds of comment after its `#` or `//`, trimmed. */
+const commentAfterMarker = (line: string): string | undefined =>
+    directive(line)?.slice(1).filter(isComment).map(t => t.text).join('').trim();
 
 /** A line as accepting the directive's snippet writes it, its placeholders filled with their defaults. */
 const written = (snippet: string): string => '# @' + snippet
@@ -66,7 +72,7 @@ describe('Syntax highlighting grammar', () => {
         }
         assert.ok(directive('# @note '), '# @note with a trailing blank');
         assert.strictEqual(scoped('# @prompt token Your API token ', 'variable.other.http'), 'token');
-        assert.strictEqual(scoped('# @prompt token Your API token ', 'comment.line.http'), 'Your API token');
+        assert.strictEqual(commentAfterMarker('# @prompt token Your API token '), 'Your API token');
         assert.strictEqual(scoped('// @prompt token ', 'variable.other.http'), 'token');
 
         const request = compile(grammar.repository['request-line'].match);
@@ -104,15 +110,15 @@ describe('Syntax highlighting grammar', () => {
         for (const line of lines) {
             const tokens = directive(line);
             assert.ok(tokens, `${JSON.stringify(line)} is highlighted as a directive`);
-            const comments = tokens.filter(isComment).map(t => t.text.trim()).filter(text => text !== '');
-            assert.deepStrictEqual(comments.filter(text => !freeText.has(text)), [], `only free text is a comment in ${JSON.stringify(line)}`);
-            // The `#` or `//` is painted as a comment by its punctuation scope, without being one.
+            const comment = commentAfterMarker(line)!;
+            assert.ok(comment === '' || freeText.has(comment), `only free text is a comment in ${JSON.stringify(line)}`);
+            // The `#` or `//` alone is a comment. It needs `comment` itself: VS Code's
+            // default themes colour that scope, not `punctuation.definition.comment`.
             assert.ok(tokens[0].text.trim() === '#' || tokens[0].text.trim() === '//', JSON.stringify(line));
-            assert.ok(tokens[0].scopes.includes('punctuation.definition.comment.http'), JSON.stringify(line));
+            assert.deepStrictEqual(tokens[0].scopes, ['meta.directive.http', 'comment.line.http', 'punctuation.definition.comment.http'], JSON.stringify(line));
         }
         for (const line of ['# @title List the invoices', '// @note Delete everything?', '# @prompt token Your API token']) {
-            const text = directive(line)!.filter(isComment).map(t => t.text).join('').trim();
-            assert.ok(freeText.has(text), `the free text of ${JSON.stringify(line)} is a comment`);
+            assert.ok(freeText.has(commentAfterMarker(line)!), `the free text of ${JSON.stringify(line)} is a comment`);
         }
         // What the extension does not read stays a plain comment.
         // `##` and `///` are comments to the parser: it reads one `#` or exactly `//`.
