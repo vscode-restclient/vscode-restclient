@@ -348,6 +348,28 @@ describe('RestClient · what was ported from rest-client-next', () => {
     assert.ok(documentation.includes('Token from the admin console, valid 24 hours'), `no description in the completion: ${documentation}`);
   });
 
+  it('P-127 · every file variable gets its references lens, even past a blank line or an import', async () => {
+    // The lens stopped at the first line that was neither a comment nor a
+    // definition: a blank line between @aa and @bb left @bb without one.
+    write('lentes-lib.http', j('@cc = 3', ''));
+    const file = write('lentes.http', j(
+      '@aa = 1',
+      '',
+      '@bb = 2',
+      'import ./lentes-lib.http',
+      '@dd = 4',
+      '',
+      'GET http://ejemplo/{{aa}}/{{aa}}/{{bb}}',
+      '',
+    ));
+    const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(file));
+    await vscode.window.showTextDocument(doc, { preview: false });
+    const lenses = ((await vscode.commands.executeCommand<vscode.CodeLens[]>('vscode.executeCodeLensProvider', doc.uri)) ?? [])
+      .filter((lens) => /reference/.test(lens.command?.title ?? ''))
+      .map((lens) => `${lens.range.start.line}: ${lens.command!.title}`);
+    assert.deepStrictEqual(lenses, ['0: 2 references', '2: 1 reference', '4: 0 references']);
+  });
+
   it('P-100 · after {{$faker , every Faker path is proposed, and only those', async () => {
     const file = write('faker-completar.http', j('GET http://ejemplo/x?e={{$faker inter}}', ''));
     const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(file));
