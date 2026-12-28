@@ -33,13 +33,7 @@ export class HttpCompletionItemProvider implements CompletionItemProvider {
             item.detail = `HTTP ${ElementType[e.type]}`;
             item.documentation = e.description;
             item.insertText = e.text;
-            item.kind = e.type in [ElementType.SystemVariable, ElementType.EnvironmentCustomVariable, ElementType.FileCustomVariable, ElementType.RequestCustomVariable]
-                ? CompletionItemKind.Variable
-                : e.type === ElementType.Method
-                    ? CompletionItemKind.Method
-                    : e.type === ElementType.Header
-                        ? CompletionItemKind.Property
-                        : CompletionItemKind.Field;
+            item.kind = HttpCompletionItemProvider.kindOf(e.type);
 
             const text = typeof e.text === 'string' ? e.text : (e.text?.value ?? '');
             if (inner && text.startsWith('{{') && text.endsWith('}}')) {
@@ -59,6 +53,24 @@ export class HttpCompletionItemProvider implements CompletionItemProvider {
             }
             return item;
         });
+    }
+
+    /** The icon of the item, and what the `editor.suggest.show*` settings filter it by. */
+    private static kindOf(type: ElementType): CompletionItemKind {
+        switch (type) {
+            case ElementType.Method:
+                return CompletionItemKind.Method;
+            case ElementType.Header:
+                return CompletionItemKind.Property;
+            case ElementType.SystemVariable:
+            case ElementType.EnvironmentCustomVariable:
+            case ElementType.FileCustomVariable:
+            case ElementType.RequestCustomVariable:
+            case ElementType.PromptVariable:
+                return CompletionItemKind.Variable;
+            default:
+                return CompletionItemKind.Field;
+        }
     }
 
     /** The gap between `{{` and `}}` if the cursor is inside it; `undefined` otherwise. */
