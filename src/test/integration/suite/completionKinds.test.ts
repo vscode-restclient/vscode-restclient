@@ -25,9 +25,12 @@ describe('Rest Client · kinds of the completion items', () => {
 
   /** The items of the general list (its details all start with `HTTP `) where `|` is in `content`. */
   async function completionsAt(content: string): Promise<vscode.CompletionItem[]> {
-    const doc = await vscode.workspace.openTextDocument({ language: 'http', content: content.replace('|', '') });
+    const cursor = content.indexOf('|');
+    const doc = await vscode.workspace.openTextDocument({
+      language: 'http', content: content.slice(0, cursor) + content.slice(cursor + 1),
+    });
     const editor = await vscode.window.showTextDocument(doc, { preview: false });
-    const position = doc.positionAt(content.indexOf('|'));
+    const position = doc.positionAt(cursor);
     // The variables of `# @prompt` are those of the request the cursor is in.
     editor.selection = new vscode.Selection(position, position);
     const list = await vscode.commands.executeCommand<vscode.CompletionList>(
