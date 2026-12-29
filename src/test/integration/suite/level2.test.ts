@@ -264,6 +264,46 @@ describe('Rest Client · tools for agents', () => {
       /outside the workspace/,
     );
   });
+
+  // #162: the tool resolved the request against the editor in front, not
+  // against the file it was asked to send. With the focus on the Output panel
+  // the editor in front is that panel, so the variables of the file and the
+  // folder of its `< file` were not found. That is where an agent leaves the
+  // focus, and it is what made both tools tests of P-99 fail on macOS.
+  it('P-162 · the tool sends the file it is given, whatever has the focus', async function () {
+    const lm = (vscode as unknown as { lm?: { invokeTool?: Function } }).lm;
+    if (!lm?.invokeTool) {
+      this.skip();
+      return;
+    }
+    write(path.join('p162', 'p162-payload.txt'), 'p162-from-the-file');
+    write(path.join('p162', 'api.http'), j(
+      `@p162host = ${BASE}`,
+      '',
+      '# @name p162send',
+      'POST {{p162host}}/echo/p162-tool',
+      'Content-Type: text/plain',
+      '',
+      '< ./p162-payload.txt',
+      '',
+    ));
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    await vscode.commands.executeCommand('workbench.panel.output.focus');
+    for (let i = 0; i < 20 && vscode.window.activeTextEditor?.document.uri.scheme !== 'output'; i++) {
+      await esperar(100);
+    }
+    try {
+      assert.strictEqual(vscode.window.activeTextEditor?.document.uri.scheme, 'output', 'the Output panel did not take the focus, so the test would prove nothing');
+      const token = new vscode.CancellationTokenSource().token;
+      const answer = await lm.invokeTool('rest_client_send_request', { input: { file: 'p162/api.http', name: 'p162send' }, toolInvocationToken: undefined }, token);
+      const r = JSON.parse((answer as { content: { value?: string }[] }).content.map((p) => p.value ?? '').join(''));
+      assert.strictEqual(r.status, 200, JSON.stringify(r).slice(0, 200));
+      assert.ok(/"path":\s*"\/echo\/p162-tool"/.test(r.body), `the file variable did not resolve: ${String(r.body).slice(0, 200)}`);
+      assert.ok(String(r.body).includes('p162-from-the-file'), `the body file was not found next to the request: ${String(r.body).slice(0, 300)}`);
+    } finally {
+      await vscode.commands.executeCommand('workbench.action.closePanel');
+    }
+  });
 });
 
 describe('RestClient · what was ported from rest-client-next', () => {
