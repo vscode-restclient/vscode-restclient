@@ -35,7 +35,7 @@ import { RequestVariableCache } from "../utils/requestVariableCache";
 import { Selector } from '../utils/selector';
 import { UserDataManager } from '../utils/userDataManager';
 import { VariableProcessor } from '../utils/variableProcessor';
-import { getCurrentTextDocument } from '../utils/workspaceUtility';
+import { getCurrentTextDocument, sendingFrom } from '../utils/workspaceUtility';
 import { HttpResponseTextDocumentView } from '../views/httpResponseTextDocumentView';
 import { HttpResponseWebview } from '../views/httpResponseWebview';
 
@@ -138,6 +138,12 @@ export class RequestController {
      */
     public async sendFromFile(uri: Uri, requestName?: string): Promise<HttpResponse> {
         const document = await workspace.openTextDocument(uri);
+        // The file is the one named, not the one in front: the focus is wherever
+        // the agent left it, and with it on a panel the editor in front is that panel.
+        return sendingFrom(document, () => this.sendFromDocument(document, requestName));
+    }
+
+    private async sendFromDocument(document: TextDocument, requestName?: string): Promise<HttpResponse> {
         const documentText = document.getText();
         const blocks = splitBlocks(documentText).filter(isRequest);
         let block = requestName ? blocks.find(b => b.name === requestName) : blocks[0];
