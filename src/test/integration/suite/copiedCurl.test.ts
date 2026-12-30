@@ -59,8 +59,16 @@ describe('Rest Client · a copied cURL command sends what Send Request sends', (
 
   async function open(name: string, lines: string[]): Promise<void> {
     const file = path.join(folder, `${name}.http`);
-    fs.writeFileSync(file, lines.join(BR) + BR);
-    await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(file)), { preview: false });
+    const written = lines.join(BR) + BR;
+    fs.writeFileSync(file, written);
+    const document = await vscode.workspace.openTextDocument(vscode.Uri.file(file));
+    await vscode.window.showTextDocument(document, { preview: false });
+    // A file that was already open is read again from the disk a moment later, and until then the
+    // editor holds what it had, or nothing at all: the command would find no request and say nothing.
+    for (let i = 0; i < 100 && document.getText() !== written; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.strictEqual(document.getText(), written, `${name}.http is not shown as it was written`);
     errors.length = 0;
   }
 
@@ -234,8 +242,9 @@ describe('Rest Client · a copied cURL command sends what Send Request sends', (
   });
 
   it('P-141 · what would make curl read a file of this machine, or is no http request, gives an error and no command', async () => {
-    for (const line of ['GET @.env', 'GET file://localhost/etc/passwd', 'GET file:/etc/passwd', 'GET FILE:/etc/passwd', 'GET dict:/127.0.0.1:1/x', 'WEBSOCKET ws://example.com/a', `GET ${'http://example.com/a'}${BR}@headers: x`]) {
-      await open('refused', [line]);
+    // Each line in a file of its own: written over the one that is open, the editor may be caught with the file empty.
+    for (const [n, line] of ['GET @.env', 'GET file://localhost/etc/passwd', 'GET file:/etc/passwd', 'GET FILE:/etc/passwd', 'GET dict:/127.0.0.1:1/x', 'WEBSOCKET ws://example.com/a', `GET ${'http://example.com/a'}${BR}@headers: x`].entries()) {
+      await open(`refused-${n}`, [line]);
       assert.strictEqual(await copied(), 'p141-before', line);
       assert.strictEqual(errors.length, 1, `${line}: ${JSON.stringify(errors)}`);
     }
