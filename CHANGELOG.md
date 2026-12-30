@@ -3,6 +3,16 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.4](https://github.com/vscode-restclient/vscode-restclient/compare/v3.0.3...v3.0.4) (2026-12-30)
+
+
+### Bug Fixes
+
+* a blank line or an import between file variables no longer hides… ([#151](https://github.com/vscode-restclient/vscode-restclient/issues/151)) ([93cd060](https://github.com/vscode-restclient/vscode-restclient/commit/93cd060eae8d26601fd03d0aa9adb3a0456f59d5))
+* completion shows methods, headers and variables with their own icons, and the editor.suggest.show* settings filter them ([#161](https://github.com/vscode-restclient/vscode-restclient/issues/161)) ([8dc34f4](https://github.com/vscode-restclient/vscode-restclient/commit/8dc34f44e7916fa14cd37882d8d31d15aa2ff7cb))
+* highlight every # @ directive, and let its completion open while typing ([#152](https://github.com/vscode-restclient/vscode-restclient/issues/152)) ([7477404](https://github.com/vscode-restclient/vscode-restclient/commit/74774046fda3d9587a857ea43c2f8a455ffdca11))
+* the tools for agents send the file they are given, whatever has the focus ([#164](https://github.com/vscode-restclient/vscode-restclient/issues/164)) ([35d085a](https://github.com/vscode-restclient/vscode-restclient/commit/35d085a12794d49013494056d925622ac6dde23b))
+
 ## [3.0.3](https://github.com/vscode-restclient/vscode-restclient/compare/v3.0.2...v3.0.3) (2026-12-25)
 
 
