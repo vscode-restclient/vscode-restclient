@@ -11,7 +11,7 @@ In GitHub Actions:
 
 <!-- x-release-please-start-version -->
 ```yaml
-- uses: vscode-restclient/vscode-restclient@v3.0.3
+- uses: vscode-restclient/vscode-restclient@v3.0.4
   with:
     file: api/smoke.http
     env: staging
