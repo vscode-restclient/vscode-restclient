@@ -3,7 +3,7 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [3.0.4](https://github.com/vscode-restclient/vscode-restclient/compare/v3.0.3...v3.0.4) (2026-12-30)
+## [3.0.4](https://github.com/vscode-restclient/vscode-restclient/compare/v3.0.3...v3.0.4) (2027-01-01)
 
 
 ### Bug Fixes
@@ -12,6 +12,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 * completion shows methods, headers and variables with their own icons, and the editor.suggest.show* settings filter them ([#161](https://github.com/vscode-restclient/vscode-restclient/issues/161)) ([8dc34f4](https://github.com/vscode-restclient/vscode-restclient/commit/8dc34f44e7916fa14cd37882d8d31d15aa2ff7cb))
 * highlight every # @ directive, and let its completion open while typing ([#152](https://github.com/vscode-restclient/vscode-restclient/issues/152)) ([7477404](https://github.com/vscode-restclient/vscode-restclient/commit/74774046fda3d9587a857ea43c2f8a455ffdca11))
 * the tools for agents send the file they are given, whatever has the focus ([#164](https://github.com/vscode-restclient/vscode-restclient/issues/164)) ([35d085a](https://github.com/vscode-restclient/vscode-restclient/commit/35d085a12794d49013494056d925622ac6dde23b))
+
+### Changes in behaviour
+
+* The `editor.suggest.show*` settings now filter the completion list by what each item is: `showMethods` the methods, `showProperties` the headers, `showVariables` the variables, and `showFields` the MIME types, the URLs and the authentication schemes. Until now `"editor.suggest.showVariables": false` hid the methods and the headers and kept the variables, so whoever set one of them to `false` will see a different list.
 
 ## [3.0.3](https://github.com/vscode-restclient/vscode-restclient/compare/v3.0.2...v3.0.3) (2026-12-25)
 
